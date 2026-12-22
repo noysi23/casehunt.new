@@ -1,0 +1,9 @@
+{
+  "name": "casehunt",
+  "version": "2.0.0",
+  "private": true,
+  "description": "CaseHunt: сайт, вход через Telegram, база игроков (SQLite) и крипто-платежи",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=22.13" }
+}

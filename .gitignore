@@ -1,0 +1,7 @@
+state.json
+state.json.tmp
+casehunt.db
+casehunt.db-wal
+casehunt.db-shm
+.env
+node_modules

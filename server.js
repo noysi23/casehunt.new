@@ -1,0 +1,265 @@
+/**
+ * CaseHunt: сервер крипто-пополнений (референс, Node 18+, без зависимостей).
+ * Не проверен на живых API: перед запуском проверьте ответы toncenter/TronGrid на тестовом переводе.
+ *
+ * Монеты (совпадают с CH_COINS в index.html):
+ *   ton       — TON на TON_ADDR, счёт опознаётся по комментарию (memo)
+ *   usdt_ton  — USDT (jetton) на TON_ADDR, опознаётся по уникальной сумме
+ *   usdt_trc  — USDT TRC-20 на TRON_ADDR, опознаётся по уникальной сумме
+ * Уникальная сумма = сумма + от 0.0001 до 0.0099, клиент должен отправить её до последнего знака.
+ *
+ *   cb_usdt / cb_ton — счёт в Crypto Bot (Crypto Pay API), оплата внутри Telegram, адрес не нужен
+ *
+ * ENV: TON_ADDR, TRON_ADDR, PORT, GRAM_USD (курс 1 Gram в USD), TONCENTER_KEY (необязательно),
+ *      CRYPTOPAY_TOKEN (токен из @CryptoBot → Crypto Pay → Create App), BOT_TOKEN (проверка initData)
+ *
+ * ВЫПЛАТЫ (Crypto Pay transfer): POST /payout { id, gram, asset: 'USDT'|'TON', initData }.
+ *   Деньги уходят игроку в Crypto Bot на его Telegram ID. В приложении Crypto Pay должна быть включена опция «Transfers».
+ *   Безопасность: выплата возможна только в пределах СЕРВЕРНОГО лимита игрока = подтверждённые пополнения минус уже выплаченное.
+ *   Баланс из браузера серверу не доверяется, иначе любой накрутит себе сумму из консоли и выведет ваши деньги.
+ *   ENV: PAYOUT_MIN (по умолчанию 1 Gram), PAYOUT_MAX (по умолчанию 100 Gram за раз), PAYOUT_DAY_MAX (по умолчанию 300 Gram на игрока в сутки).
+ *   Токен Crypto Pay хранится ТОЛЬКО в переменной окружения CRYPTOPAY_TOKEN, не в коде и не в странице.
+ *
+ * ИГРОКИ И БАЗА ДАННЫХ (db.js, SQLite в DATA_DIR/casehunt.db, нужен Node 22.13+):
+ *   POST /api/auth  { initData, rev? }       проверяет подпись Telegram, создаёт или обновляет игрока (имя, фамилия, аватар), отдаёт сохранение
+ *   POST /api/save  { initData, rev, data }  сохраняет прогресс; если на сервере версия новее (игра на другом устройстве), вернёт 409 и актуальное сохранение
+ *   GET  /admin/stats?key=ADMIN_KEY          сколько игроков и последние 50 (только если задан ADMIN_KEY)
+ *   GET  /tonconnect-manifest.json           манифест TON Connect с адресом этого сайта (или PUBLIC_URL)
+ *   Всё остальное отдаётся как сайт из папки public/ (web.js).
+ *   ENV: BOT_TOKEN (обязателен для входа через Telegram), ADMIN_KEY, PUBLIC_URL, PUBLIC_DIR, AUTH_MAX_AGE (сек, по умолчанию 7 суток)
+ *
+ * ВАЖНО: баланс игрока должен храниться на сервере. Сейчас клиент сам зачисляет у себя после state=done,
+ * это подделывается. В боевой версии сервер ведёт баланс, а клиент только показывает его.
+ */
+const http = require('http'), crypto = require('crypto');
+const TON_ADDR = process.env.TON_ADDR, TRON_ADDR = process.env.TRON_ADDR, PORT = process.env.PORT || 8788;
+const GRAM_USD = Number(process.env.GRAM_USD || 1.07);
+const USDT_TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+const USDT_TON = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
+const TTL = 15 * 60e3, NEED = { ton: 1, usdt_ton: 1, usdt_trc: 19, cb_usdt: 1, cb_ton: 1 };
+const CP_TOKEN = process.env.CRYPTOPAY_TOKEN, CP_API = process.env.CRYPTOPAY_API || 'https://pay.crypt.bot/api'; // тест: https://testnet-pay.crypt.bot/api
+const cp = (m, q) => fetch(`${CP_API}/${m}?` + new URLSearchParams(q || {}), { headers: { 'Crypto-Pay-API-Token': CP_TOKEN } }).then(r => r.json());
+const fs = require('fs'), path = require('path');
+const DATA_DIR = process.env.DATA_DIR || __dirname, STATE = path.join(DATA_DIR, 'state.json');
+let db;
+try { db = require('./db').open(DATA_DIR); }
+catch (e) { console.error('База не открылась: нужен Node 22.13 или новее (node:sqlite) и доступная для записи папка DATA_DIR.', e.message); process.exit(1); }
+const webServe = require('./web').create({
+  root: process.env.PUBLIC_DIR || path.join(__dirname, 'public'),
+  bundlesDir: process.env.BUNDLES_DIR || path.join(__dirname, 'bundles'),
+  /* в страницу подставляется скрипт Telegram, а при настроенных платежах ещё и адрес этого же сервера вместо демо-режима */
+  indexTransform: html => {
+    html = html.replace('<head>', '<head><script src="https://telegram.org/js/telegram-web-app.js"></script>');
+    if (CP_TOKEN || TON_ADDR || TRON_ADDR) html = html.replace("var CH_ENDPOINT='';", 'var CH_ENDPOINT=location.origin;');
+    return html;
+  },
+});
+const inv = new Map(), usedTx = new Set();
+const ledger = new Map(), payouts = new Map(); // uid -> { dep, paid, day: { d, sum } }
+/* состояние хранится на диске: без этого перезапуск сервера теряет оплаченные счета и лимиты выплат */
+try {
+  const d = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+  (d.inv || []).forEach(o => inv.set(o.id, o)); (d.used || []).forEach(h => usedTx.add(h));
+  (d.ledger || []).forEach(([k, v]) => ledger.set(k, v)); (d.payouts || []).forEach(o => payouts.set(o.id, o));
+  console.log('state loaded:', inv.size, 'invoices');
+} catch (e) { console.log('state: empty start'); }
+let dirty = false;
+const touch = () => { dirty = true; };
+function flush() {
+  if (!dirty) return; dirty = false;
+  try {
+    const tmp = STATE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ inv: [...inv.values()], used: [...usedTx], ledger: [...ledger.entries()], payouts: [...payouts.values()] }));
+    fs.renameSync(tmp, STATE);
+  } catch (e) { console.error('state save failed', e.message); dirty = true; }
+}
+setInterval(flush, 2000);
+/* при остановке сервиса (новый деплой) успеваем записать платёжное состояние и закрыть базу */
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { flush(); try { db.close(); } catch (e) {} process.exit(0); });
+const PAYOUT_MIN = Number(process.env.PAYOUT_MIN || 1), PAYOUT_MAX = Number(process.env.PAYOUT_MAX || 100), PAYOUT_DAY_MAX = Number(process.env.PAYOUT_DAY_MAX || 300);
+const led = uid => { let l = ledger.get(uid); if (!l) ledger.set(uid, l = { dep: 0, paid: 0, day: { d: '', sum: 0 } }); return l; };
+const credit = i => { touch(); if (i.uid && !i.credited) { i.credited = true; led(i.uid).dep += i.gram; /* TODO: записать в БД */ } };
+const get = (u, h) => fetch(u, { headers: h || {} }).then(r => r.json());
+const tcH = process.env.TONCENTER_KEY ? { 'X-API-Key': process.env.TONCENTER_KEY } : {};
+
+async function create(id, coin, gram) {
+  if (!NEED[coin] || !(gram >= 1 && gram <= 5000)) return null;
+  if (coin.startsWith('cb_')) {
+    if (!CP_TOKEN) return null;
+    const asset = coin === 'cb_ton' ? 'TON' : 'USDT', amount = asset === 'TON' ? gram : Math.ceil(gram * GRAM_USD * 100) / 100;
+    const r = await cp('createInvoice', { asset, amount: String(amount), description: 'CaseHunt: пополнение', payload: id, expires_in: String(TTL / 1000), allow_comments: 'false', allow_anonymous: 'false' });
+    if (!r.ok) return null;
+    return { id, coin, gram, amount, url: r.result.bot_invoice_url, invoiceId: r.result.invoice_id, state: 'wait', conf: 0, need: 1, expires: Date.now() + TTL };
+  }
+  const memo = String(10000000 + crypto.randomInt(89999999));
+  let amount = coin === 'ton' ? gram : gram * GRAM_USD;
+  const dec = coin === 'ton' ? 3 : 2;
+  amount = Math.ceil(amount * 10 ** dec) / 10 ** dec;
+  if (coin !== 'ton') { // уникальная добавка, чтобы отличать счета на одном адресе
+    do { amount = Math.round((Math.ceil(gram * GRAM_USD * 100) / 100 + crypto.randomInt(1, 100) / 10000) * 1e4) / 1e4; }
+    while ([...inv.values()].some(i => i.coin === coin && i.state === 'wait' && i.amount === amount));
+  }
+  const addr = coin === 'usdt_trc' ? TRON_ADDR : TON_ADDR;
+  return { id, coin, gram, amount, memo, addr, state: 'wait', conf: 0, need: NEED[coin], expires: Date.now() + TTL };
+}
+
+/* входящие переводы: нормализуем в { hash, amount, comment, conf } */
+async function incoming(coin) {
+  if (coin === 'ton') {
+    const r = await get(`https://toncenter.com/api/v3/transactions?account=${TON_ADDR}&limit=50&sort=desc`, tcH);
+    return (r.transactions || []).filter(t => t.in_msg && t.in_msg.source && Number(t.in_msg.value) > 0).map(t => ({
+      hash: t.hash, amount: Number(t.in_msg.value) / 1e9,
+      comment: (t.in_msg.message_content && t.in_msg.message_content.decoded && t.in_msg.message_content.decoded.comment) || '', conf: 1 }));
+  }
+  if (coin === 'usdt_ton') {
+    const r = await get(`https://toncenter.com/api/v3/jetton/transfers?owner_address=${TON_ADDR}&direction=in&limit=50&sort=desc`, tcH);
+    return (r.jetton_transfers || []).filter(t => !t.transaction_aborted).map(t => ({ hash: t.transaction_hash, amount: Number(t.amount) / 1e6, comment: '', conf: 1, master: t.jetton_master }));
+  }
+  const r = await get(`https://api.trongrid.io/v1/accounts/${TRON_ADDR}/transactions/trc20?only_to=true&only_confirmed=true&limit=50&contract_address=${USDT_TRON}`);
+  return (r.data || []).map(t => ({ hash: t.transaction_id, amount: Number(t.value) / 1e6, comment: '', conf: 19 }));
+}
+
+async function scan() {
+  const cbs = [...inv.values()].filter(i => i.invoiceId && i.state === 'wait');
+  if (cbs.length) try {
+    const r = await cp('getInvoices', { invoice_ids: cbs.map(i => i.invoiceId).join(',') }), items = Array.isArray(r.result) ? r.result : (r.result && r.result.items) || [];
+    for (const it of items) { const i = cbs.find(x => x.invoiceId === it.invoice_id); if (i && it.status === 'paid' && !usedTx.has('cb' + it.invoice_id)) { usedTx.add('cb' + it.invoice_id); i.state = 'done'; credit(i); } }
+  } catch (e) {}
+  const live = [...inv.values()].filter(i => i.state === 'wait' && !i.invoiceId);
+  for (const coin of Object.keys(NEED)) {
+    const list = live.filter(i => i.coin === coin); if (!list.length) continue;
+    let tx; try { tx = await incoming(coin); } catch (e) { continue; }
+    for (const t of tx) {
+      if (usedTx.has(t.hash)) continue;
+      const i = list.find(x => x.state === 'wait' && (coin === 'ton' ? t.comment === x.memo && t.amount >= x.amount - 0.0005 : Math.abs(t.amount - x.amount) < 0.00005));
+      if (!i) continue;
+      usedTx.add(t.hash); i.tx = t.hash; i.conf = t.conf; i.state = t.conf >= i.need ? 'done' : 'conf';
+      if (i.state === 'done') credit(i); // TODO: записать в БД (hash уникален)
+    }
+  }
+  for (const i of inv.values()) if (i.state === 'wait' && Date.now() > i.expires) i.state = 'exp';
+}
+setInterval(() => { scan().then(touch, e => console.error('scan', e && e.message)); }, 8000);
+
+/* проверка подписи initData Telegram WebApp (нужна BOT_TOKEN) и срока давности auth_date: перехваченная строка не работает вечно */
+function tgVerify(initData, maxAge) {
+  const token = process.env.BOT_TOKEN;
+  if (!token || typeof initData !== 'string' || !initData || initData.length > 8192) return null;
+  const p = new URLSearchParams(initData), h = p.get('hash');
+  if (!h || !/^[0-9a-f]{64}$/i.test(h)) return null;
+  p.delete('hash');
+  const s = [...p.entries()].map(([k, v]) => k + '=' + v).sort().join('\n');
+  const k = crypto.createHmac('sha256', 'WebAppData').update(token).digest();
+  const calc = crypto.createHmac('sha256', k).update(s).digest(), got = Buffer.from(h, 'hex');
+  if (!crypto.timingSafeEqual(calc, got)) return null;
+  const age = Date.now() / 1000 - Number(p.get('auth_date') || 0);
+  if (!(age >= -300 && age <= maxAge)) return null;
+  try { const u = JSON.parse(p.get('user')); return u && Number.isSafeInteger(u.id) && u.id > 0 ? u : null; } catch (e) { return null; }
+}
+function user(initData, strict, maxAge = 86400) {
+  if (!process.env.BOT_TOKEN) return strict ? null : { id: 0 };
+  return tgVerify(initData, maxAge);
+}
+
+/* ---------- игроки: вход из Telegram и сохранения в базе ---------- */
+const API_MAX_AGE = Number(process.env.AUTH_MAX_AGE || 7 * 86400);
+const lastSave = new Map();                                   // uid -> время последнего сохранения, защита от флуда
+/* лишнее тело не копится в памяти: данные отбрасываются, а клиент получает честный ответ 413 */
+const readBody = (req, limit) => new Promise((ok, no) => {
+  let b = '', n = 0, over = false;
+  req.on('data', d => { n += d.length; if (over) return; if (n > limit) { over = true; b = ''; } else b += d; });
+  req.on('end', () => (over ? no(new Error('too large')) : ok(b))); req.on('error', no);
+});
+const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+const tgName = u => ((u.first_name || '') + ' ' + (u.last_name || '')).trim() || u.username || ('Игрок ' + u.id);
+const tgPhoto = u => (typeof u.photo_url === 'string' && /^https:\/\/[^\s'"()<>]{5,480}$/.test(u.photo_url) ? u.photo_url : '');
+const publicUser = u => ({ id: u.id, name: tgName(u).slice(0, 64), photo: tgPhoto(u) });
+
+async function apiAuth(req, send) {
+  const b = JSON.parse(await readBody(req, 1e4));
+  if (!process.env.BOT_TOKEN) return send(503, { error: 'no_bot_token' });
+  const u = tgVerify(b.initData, API_MAX_AGE); if (!u) return send(401, { error: 'bad initData' });
+  db.touchUser({ ...u, first_name: String(u.first_name || '').slice(0, 64), last_name: String(u.last_name || '').slice(0, 64), username: String(u.username || '').slice(0, 64), photo_url: tgPhoto(u) });
+  const sv = db.getSave(u.id), rev = Number.isInteger(b.rev) ? b.rev : -1;
+  send(200, { ok: true, user: publicUser(u), save: !sv ? null : sv.rev === rev ? { rev: sv.rev, same: true } : { rev: sv.rev, data: JSON.parse(sv.data) } });
+}
+async function apiSave(req, send) {
+  const b = JSON.parse(await readBody(req, 2.5e6));
+  if (!process.env.BOT_TOKEN) return send(503, { error: 'no_bot_token' });
+  const u = tgVerify(b.initData, API_MAX_AGE); if (!u) return send(401, { error: 'bad initData' });
+  const d = b.data, rev = b.rev;
+  if (!d || typeof d !== 'object' || Array.isArray(d) || !Number.isInteger(rev) || rev < 0) return send(400, { error: 'bad params' });
+  if (Date.now() - (lastSave.get(u.id) || 0) < 300) return send(429, { error: 'slow down' });
+  lastSave.set(u.id, Date.now()); if (lastSave.size > 5e4) lastSave.clear();
+  db.touchUser({ ...u, first_name: String(u.first_name || '').slice(0, 64), last_name: String(u.last_name || '').slice(0, 64), username: String(u.username || '').slice(0, 64), photo_url: tgPhoto(u) });
+  const r = db.putSave(u.id, rev, d);
+  if (r.ok) return send(200, { ok: true, rev: r.rev });
+  send(409, { ok: false, conflict: true, save: r.current ? { rev: r.current.rev, data: JSON.parse(r.current.data) } : null });
+}
+const apiFail = send => e => { console.error('api', e && e.message); send(e && e.message === 'too large' ? 413 : 400, { error: 'bad request' }); };
+
+function siteOrigin(req) {
+  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, '');
+  const host = (req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim();
+  const proto = (req.headers['x-forwarded-proto'] || (/^localhost|^127\./.test(host) ? 'http' : 'https')).split(',')[0].trim();
+  return proto + '://' + host;
+}
+
+http.createServer((req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') return res.end();
+  const send = (c, o) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  const path0 = req.url.split('?')[0];
+  if (req.method === 'POST' && path0 === '/api/auth') apiAuth(req, send).catch(apiFail(send));
+  else if (req.method === 'POST' && path0 === '/api/save') apiSave(req, send).catch(apiFail(send));
+  else if (req.method === 'GET' && path0 === '/admin/stats') {
+    const key = new URL(req.url, 'http://x').searchParams.get('key') || req.headers['x-admin-key'] || '';
+    if (!process.env.ADMIN_KEY || !safeEq(key, process.env.ADMIN_KEY)) return send(404, { error: 'not found' });
+    send(200, db.stats());
+  } else if (req.method === 'GET' && path0 === '/tonconnect-manifest.json') {
+    const o = siteOrigin(req); send(200, { url: o, name: 'CaseHunt', iconUrl: o + '/icon-180.png' });
+  } else if (req.method === 'POST' && req.url === '/deposit') {
+    let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        const { id, coin, gram, initData } = JSON.parse(b), u = user(initData, false, 7 * 86400); if (!u) return send(401, { error: 'bad initData' });
+        if (inv.has(id)) { const o = inv.get(id); return send(200, o); }
+        const o = await create(String(id).slice(0, 40), coin, Number(gram)); if (!o) return send(400, { error: 'bad params' });
+        o.uid = u.id; inv.set(o.id, o); touch(); send(200, o);
+      } catch (e) { send(400, { error: 'bad request' }); }
+    });
+  } else if (req.method === 'POST' && req.url === '/payout') {
+    let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        const { id, gram, asset, initData } = JSON.parse(b), u = user(initData, true);
+        if (!u || !u.id) return send(401, { error: 'bad initData' });
+        const pid = String(id || '').slice(0, 40), g = Math.floor(Number(gram) * 100) / 100;
+        if (!pid || !CP_TOKEN || !['USDT', 'TON'].includes(asset)) return send(400, { error: 'bad params' });
+        if (payouts.has(pid)) { const o = payouts.get(pid); return send(o.uid === u.id ? 200 : 403, o.uid === u.id ? o : { error: 'forbidden' }); }
+        if (!(g >= PAYOUT_MIN && g <= PAYOUT_MAX)) return send(400, { error: 'limits', min: PAYOUT_MIN, max: PAYOUT_MAX });
+        const l = led(u.id), day = new Date().toISOString().slice(0, 10);
+        if (l.day.d !== day) l.day = { d: day, sum: 0 };
+        if (g > l.dep - l.paid + 1e-9) return send(400, { error: 'limit', available: Math.max(0, l.dep - l.paid) });
+        if (l.day.sum + g > PAYOUT_DAY_MAX) return send(400, { error: 'daily limit' });
+        const amount = asset === 'TON' ? g : Math.floor(g * GRAM_USD * 100) / 100;
+        if (!(amount > 0)) return send(400, { error: 'too small' });
+        const o = { id: pid, uid: u.id, gram: g, asset, amount, state: 'queue' };
+        payouts.set(pid, o); touch(); l.paid += g; l.day.sum += g;           // резерв до ответа Crypto Pay
+        try {
+          const r = await cp('transfer', { user_id: String(u.id), asset, amount: String(amount), spend_id: pid, comment: 'CaseHunt: выплата' });
+          if (r.ok) o.state = 'done';
+          else { o.state = 'fail'; o.error = (r.error && (r.error.name || r.error.code)) || 'transfer failed'; l.paid -= g; l.day.sum -= g; }
+        } catch (e) { o.state = 'fail'; o.error = 'network'; l.paid -= g; l.day.sum -= g; }
+        touch(); send(200, o);
+      } catch (e) { send(400, { error: 'bad request' }); }
+    });
+  } else if (req.method === 'POST' && req.url === '/me') {
+    let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); });
+    req.on('end', () => { try { const u = user(JSON.parse(b).initData, true); if (!u || !u.id) return send(401, { error: 'bad initData' }); const l = led(u.id); send(200, { available: Math.max(0, Math.round((l.dep - l.paid) * 100) / 100), min: PAYOUT_MIN, max: PAYOUT_MAX }); } catch (e) { send(400, { error: 'bad request' }); } });
+  } else if (req.method === 'GET' && req.url.startsWith('/deposit/')) {
+    const o = inv.get(decodeURIComponent(req.url.split('/').pop())); o ? send(200, { state: o.state, conf: o.conf, need: o.need }) : send(404, { error: 'not found' });
+  } else if (req.method === 'GET' && path0 === '/health') send(200, { ok: true });
+  else if (req.method === 'GET' || req.method === 'HEAD') webServe(req, res);
+  else send(404, { error: 'not found' });
+}).listen(PORT, () => console.log('casehunt on', PORT));

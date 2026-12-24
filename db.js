@@ -34,6 +34,9 @@ function open(dir) {
       updated_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS saves_wag ON saves(wag DESC);
+    CREATE TABLE IF NOT EXISTS wallets (user_id INTEGER PRIMARY KEY REFERENCES users(id), balance REAL NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS wallet_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id), ref TEXT NOT NULL UNIQUE, amount REAL NOT NULL, created_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS wheel_spins (user_id INTEGER PRIMARY KEY REFERENCES users(id), last_spin INTEGER NOT NULL, spin_id TEXT NOT NULL, prize_json TEXT NOT NULL);
   `);
 
   const q = {
@@ -46,6 +49,13 @@ function open(dir) {
     insertSave: db.prepare(`INSERT OR IGNORE INTO saves (user_id, rev, data, bal, wag, opened, updated_at) VALUES (?, 1, ?, ?, ?, ?, ?)`),
     updateSave: db.prepare(`UPDATE saves SET rev = rev + 1, data = ?, bal = ?, wag = ?, opened = ?, updated_at = ? WHERE user_id = ? AND rev = ?`),
     count: db.prepare('SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM saves) AS saves, (SELECT COUNT(*) FROM users WHERE last_seen > ?) AS day'),
+    getBalance: db.prepare('SELECT balance FROM wallets WHERE user_id = ?'),
+    insertWalletTx: db.prepare('INSERT OR IGNORE INTO wallet_transactions (user_id, ref, amount, created_at) VALUES (?, ?, ?, ?)'),
+    addWallet: db.prepare(`INSERT INTO wallets (user_id, balance, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET balance = wallets.balance + excluded.balance, updated_at = excluded.updated_at`),
+    getWheel: db.prepare('SELECT last_spin, spin_id, prize_json FROM wheel_spins WHERE user_id = ?'),
+    setWheel: db.prepare(`INSERT INTO wheel_spins (user_id, last_spin, spin_id, prize_json) VALUES (?, ?, ?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET last_spin = excluded.last_spin, spin_id = excluded.spin_id, prize_json = excluded.prize_json`),
     recent: db.prepare(`SELECT u.id, u.first_name, u.last_name, u.username, u.created_at, u.last_seen, s.bal, s.wag, s.opened
       FROM users u LEFT JOIN saves s ON s.user_id = u.id ORDER BY u.last_seen DESC LIMIT ?`),
   };
@@ -58,6 +68,42 @@ function open(dir) {
       q.upsertUser.run(u.id, u.first_name || '', u.last_name || '', u.username || '', u.photo_url || '', u.language_code || '', now, now);
     },
     getSave(id) { return q.getSave.get(id) || null; },
+    getBalance(id) {
+      const r = q.getBalance.get(id);
+      return r ? Math.max(0, Number(r.balance) || 0) : 0;
+    },
+    creditBalance(id, amount, ref) {
+      const value = Math.round(Number(amount) * 100) / 100;
+      if (!Number.isSafeInteger(Number(id)) || !(value > 0) || typeof ref !== 'string' || !ref) return this.getBalance(id);
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const r = q.insertWalletTx.run(id, ref, value, Date.now());
+        if (r.changes) q.addWallet.run(id, value, Date.now());
+        const balance = this.getBalance(id);
+        db.exec('COMMIT');
+        return balance;
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
+    },
+    getWheel(id) {
+      const r = q.getWheel.get(id);
+      if (!r) return null;
+      let prize = null;
+      try { prize = JSON.parse(r.prize_json); } catch (e) {}
+      return { lastSpin: r.last_spin, spinId: r.spin_id, prize };
+    },
+    claimWheel(id, now, cooldownMs, spinId, prize) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const r = q.getWheel.get(id);
+        if (r && now - r.last_spin < cooldownMs) {
+          db.exec('ROLLBACK');
+          return { ok: false, nextSpinAt: r.last_spin + cooldownMs };
+        }
+        q.setWheel.run(id, now, spinId, JSON.stringify(prize));
+        db.exec('COMMIT');
+        return { ok: true, lastSpin: now, nextSpinAt: now + cooldownMs, spinId, prize };
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
+    },
     /**
      * Сохранение с проверкой версии. rev — версия, которую клиент получил последней (0 = у игрока ещё нет сохранения).
      * Вернёт { ok: true, rev } или { ok: false, current: { rev, data } }, если на сервере уже более свежая версия.

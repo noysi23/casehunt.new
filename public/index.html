@@ -2755,14 +2755,14 @@ function payModal(){
   }else if(PAY.step==='amount'){
     var m=METHODS.filter(function(x){return x.id===PAY.m})[0];
     h='<h3>'+m.name+'</h3><p>Сколько '+currencyName()+' нужно зачислить</p>'+(PAY.m==='chain'&&(CH_ENDPOINT||CH_ADDR)?'':DEMO)+
-      '<div class="amts">'+(S.currency==='rub'?[100,500,1000,2500,5000,10000].map(function(r){return r/R.rub}):[1,5,10,25,50,100]).map(function(a){return '<button data-a="pamt" data-v="'+a+'" class="'+(PAY.amt===a?'on':'')+'">'+fp(a)+' '+gs(16)+'</button>'}).join('')+'</div>'+
+      '<div class="amts">'+(S.currency==='rub'?[100,500,1000,2500,5000,10000].map(function(r){return r/R.rub}):(PAY.m==='chain'?[5,10,25,50,100]:[1,5,10,25,50,100])).map(function(a){return '<button data-a="pamt" data-v="'+a+'" class="'+(PAY.amt===a?'on':'')+'">'+fp(a)+' '+gs(16)+'</button>'}).join('')+'</div>'+
       '<label class="fl" style="margin-bottom:10px;height:46px"><span>Своя сумма</span><input id="pa" inputmode="decimal" placeholder="0" value="'+fp(PAY.amt||0)+'" style="text-align:right;font-weight:700"></label>'+
       (PAY.m==='chain'?'<div class="seg" style="grid-template-columns:repeat('+chCoins().length+',1fr);margin-bottom:10px">'+chCoins().map(function(c){return '<button data-a="pcoin" data-v="'+c.id+'" class="'+((PAY.coin||'ton')===c.id?'on':'')+'">'+c.n+'<br><small>'+c.net+'</small></button>'}).join('')+'</div>':'')+
       (PAY.m==='cb'?'<div class="seg" style="grid-template-columns:1fr 1fr;margin-bottom:10px">'+['USDT','TON'].map(function(a){return '<button data-a="passet" data-v="'+a+'" class="'+(PAY.asset===a?'on':'')+'">'+a+'</button>'}).join('')+'</div>':'')+
       '<div class="sum"><span>К оплате</span><b id="psum">'+payTotal()+'</b></div>'+
       (PAY.m==='sbp'?'<div class="note" style="margin:0 0 6px;display:flex;align-items:center;gap:8px">'+rubImg(22)+'<span>Рубли конвертируются в Hunt Coin автоматически: 1 ₽ = 1 Hunt Coin. Вы получите <b>'+fmt(Math.ceil(PAY.amt*R.rub),0)+' HC</b></span></div>':'')+
       '<div class="note" style="margin:0 0 6px">Курс: 1 Gram = '+fmt(R.ton)+' TON ≈ $'+fmt(R.usd)+' ≈ '+fmt(R.stars,1)+' ★ ≈ '+fmt(R.rub,0)+' Hunt Coin (оценка)</div>'+
-      '<div class="mbtn"><button data-a="pback">Назад</button><button class="p" id="ppay" data-a="ppay"'+(PAY.amt>=1?'':' disabled')+'>Оплатить</button></div>';
+      '<div class="mbtn"><button data-a="pback">Назад</button><button class="p" id="ppay" data-a="ppay"'+(PAY.amt>=(PAY.m==='chain'?5:1)?'':' disabled')+'>Оплатить</button></div>';
   }else if(PAY.step==='chain'){
     h=chHTML();
   }else if(PAY.step==='wait'){
@@ -2815,7 +2815,7 @@ function chFmt(x,c){return chNum(x,c)+' '+c.n}
 function chRnd(n){var a=new Uint32Array(1);(window.crypto||window.msCrypto).getRandomValues(a);return a[0]%n}
 function chLive(){return S.ch&&(S.ch.st==='wait'||S.ch.st==='conf')}
 function chStart(){
-  var c=PAY.m==='cb'?chCoin(PAY.asset==='TON'?'cb_ton':'cb_usdt'):chCoin(PAY.coin||'ton'),g=PAY.amt;if(!(g>=1))return;
+  var c=PAY.m==='cb'?chCoin(PAY.asset==='TON'?'cb_ton':'cb_usdt'):chCoin(PAY.coin||'ton'),g=PAY.amt;if(!(g>=(c.id==='ton'?5:1)))return;
   var id='c'+Date.now().toString(36)+chRnd(1e6).toString(36);
   S.ch={id:id,coin:c.id,g:g,amt:chAmt(g,c),memo:String(10000000+chRnd(89999999)),addr:'',t0:Date.now(),exp:Date.now()+9e5,st:'wait',conf:0,need:c.need,demo:!(CH_ENDPOINT||CH_ADDR)};
   if(!CH_ENDPOINT&&CH_ADDR&&c.net!=='Crypto Bot'){S.ch.addr=CH_ADDR;S.ch.coin='ton';S.ch.amt=chAmt(g,chCoin('ton'))}
@@ -6375,7 +6375,7 @@ document.addEventListener('click',function(e){
 document.addEventListener('input',function(e){
   var t=e.target;
   if(t.id==='q'){U.q=t.value;U.page=0;renderSheet(true)}
-  else if(t.id==='pa'){var shownAmt=parseFloat(String(t.value).replace(',','.'))||0;PAY.amt=shownAmt/curRate();var ps=$('#psum');if(ps)ps.textContent=payTotal();var pp=$('#ppay');if(pp)pp.disabled=!(PAY.amt>=1);document.querySelectorAll('.amts button').forEach(function(b){b.classList.toggle('on',parseFloat(b.dataset.v)===PAY.amt)})}
+  else if(t.id==='pa'){var shownAmt=parseFloat(String(t.value).replace(',','.'))||0;PAY.amt=shownAmt/curRate();var ps=$('#psum');if(ps)ps.textContent=payTotal();var pp=$('#ppay');if(pp)pp.disabled=!(PAY.amt>=(PAY.m==='chain'?5:1));document.querySelectorAll('.amts button').forEach(function(b){b.classList.toggle('on',parseFloat(b.dataset.v)===PAY.amt)})}
   else if(t.id==='cq'){U.cq=t.value;renderList()}
   else if(t.id==='chs'){applyChance(parseInt(t.value,10))}
   else if(t.id==='mxs'){t.style.setProperty('--p',(t.value/10)+'%');var uq=useBundle();if(uq){var mq=valToMx(uq,parseInt(t.value,10)),tq=uq.price*mq,bq=null,bdq=1e9;upList(uq).forEach(function(c){var d=Math.abs(Math.log(c.price/tq));if(d<bdq){bdq=d;bq=c}});if(bq&&(!U.target||U.target.id!==bq.id)){U.target=bq;U.mult=null;refreshGame()}}}

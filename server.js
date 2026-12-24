@@ -83,7 +83,7 @@ const get = (u, h) => fetch(u, { headers: h || {} }).then(r => r.json());
 const tcH = process.env.TONCENTER_KEY ? { 'X-API-Key': process.env.TONCENTER_KEY } : {};
 
 async function create(id, coin, gram) {
-  if (!NEED[coin] || !(gram >= 1 && gram <= 5000)) return null;
+  if (!NEED[coin] || !(gram >= (coin === 'ton' ? 5 : 1) && gram <= 5000)) return null;
   if (coin.startsWith('cb_')) {
     if (!CP_TOKEN) return null;
     const asset = coin === 'cb_ton' ? 'TON' : 'USDT', amount = asset === 'TON' ? gram : Math.ceil(gram * GRAM_USD * 100) / 100;

@@ -80,5 +80,43 @@ test('rejects bad logins and reports missing configuration', async () => {
   const r = await post('/deposit', { id: 'b3', coin: 'ton', gram: 5, initData: initData(1) });
   assert.deepEqual([r.s, r.j.error], [503, 'no_ton_address']);
   const h = await (await fetch(BASE + '/health')).json();
-  assert.deepEqual(h.payments, { botToken: 'ok', tonAddress: false });
+  assert.deepEqual(h.payments, { botToken: 'ok', tonAddress: false, stars: 'off' });
+});
+
+test('Telegram Stars: invoice, checkout check and a single credit per charge', async () => {
+  const calls = path.join(dir, 'calls.log'), env = { RAILWAY_ENVIRONMENT_ID: 'e', RAILWAY_PUBLIC_DOMAIN: 'app.example.com', PUBLIC_URL: 'casehunt', MOCK_CALLS: calls };
+  const log = () => fs.readFileSync(calls, 'utf8').trim().split('\n').map(JSON.parse);
+  await stop(); await start(env);
+  await sleep(200);
+
+  // неверный PUBLIC_URL не ломает ни манифест, ни вебхук
+  const manifest = await (await fetch(BASE + '/tonconnect-manifest.json', { headers: { 'X-Forwarded-Host': 'app.example.com' } })).json();
+  assert.equal(manifest.url, 'https://app.example.com');
+  const hook = log().find(c => c[0] === 'setWebhook')[1];
+  assert.equal(hook.url, 'https://app.example.com/tg/webhook');
+
+  const me = initData(9);
+  const inv = await post('/deposit', { id: 'st1', coin: 'stars', gram: 5, initData: me });
+  assert.equal(inv.s, 200);
+  assert.equal(inv.j.amount, 357);
+  const update = async (body, secret = hook.secret_token) => (await fetch(BASE + '/tg/webhook', { method: 'POST', headers: { 'X-Telegram-Bot-Api-Secret-Token': secret }, body: JSON.stringify(body) })).status;
+  const pay = { currency: 'XTR', total_amount: 357, invoice_payload: 'st1' };
+  const answer = async from => { await update({ pre_checkout_query: { id: 'q', from: { id: from }, ...pay } }); return log().filter(c => c[0] === 'answerPreCheckoutQuery').pop()[1].ok; };
+  assert.equal(await answer(9), true);
+  assert.equal(await answer(8), false);
+
+  const paid = { message: { from: { id: 9 }, successful_payment: { ...pay, telegram_payment_charge_id: 'ch1' } } };
+  assert.equal(await update(paid, 'wrong'), 401);
+  assert.equal((await status('st1', me)).j.state, 'wait');
+  assert.equal(await update(paid), 200);
+  assert.equal(await update(paid), 200);
+  assert.equal((await status('st1', me)).j.balance, 5);
+  assert.equal(await answer(9), false);
+  assert.equal((await post('/me', { initData: me })).j.available, 0); // звёзды не выводятся в крипту
+
+  // чужой вебхук не перезаписывается
+  fs.rmSync(calls); await stop(); await start({ ...env, MOCK_WEBHOOK: 'https://other.example.org/bot' });
+  await sleep(200);
+  assert.equal(log().some(c => c[0] === 'setWebhook'), false);
+  assert.equal((await post('/deposit', { id: 'st2', coin: 'stars', gram: 5, initData: me })).j.error, 'no_stars');
 });

@@ -511,6 +511,48 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .pp-bb{height:46px;border-radius:23px;font-weight:800;font-size:15px;background:linear-gradient(180deg,#ffd23a,#ffb800);color:var(--accent-ink);display:grid;place-items:center}
 .pp-bb.done{background:#232638;color:var(--good)}
 .pp-bb.wait{background:#232638;color:var(--muted)}
+/* CaseHunt top-up flow */
+.pp-choice{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:2px 0 18px}
+.pp-choice button{min-width:0;min-height:94px;padding:12px 5px 10px;border-radius:18px;background:#1b2032;border:1px solid #303a58;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}
+.pp-choice button:active,.pp-choice button:focus-visible{border-color:#6388ff;background:#202b48}
+.pp-choice .pp-choice-ic{height:42px;display:grid;place-items:center}
+.pp-choice b{font-size:14px;font-weight:800;white-space:nowrap}
+.pp-choice small{font-size:10px;color:#8ea8ff;font-weight:800}
+.pp-section-title{font-size:17px;font-weight:800;margin:0 3px 10px}
+.pp-site-switch{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:4px;border-radius:15px;background:#111626;margin-bottom:12px}
+.pp-site-switch button{height:39px;border-radius:12px;color:#aab3ca;font-weight:800}
+.pp-site-switch button.on{background:#303a58;color:#fff;box-shadow:inset 0 0 0 1px #46577f}
+.pp-pay-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pp-pay-method{min-width:0;min-height:74px;padding:10px;border-radius:17px;background:#1b2032;border:1px solid #303a58;display:flex;align-items:center;gap:9px;text-align:left}
+.pp-pay-method:disabled{opacity:.55;cursor:default}
+.pp-pay-ic{width:38px;height:38px;flex:none;border-radius:12px;display:grid;place-items:center;background:#273654;font-size:19px}
+.pp-pay-copy{min-width:0;display:flex;flex-direction:column;gap:3px}
+.pp-pay-copy b{font-size:13px;font-weight:800;line-height:1.15}
+.pp-pay-copy small{font-size:11px;color:#9aa7c2}
+.pp-unavailable{font-size:10px;color:#8ea8ff;font-weight:800;margin-left:auto}
+.pp-amount-head{font-size:13px;color:#aeb8d0;margin:6px 2px 8px}
+.pp-amount-box{height:86px;border:1px solid #3b496d;border-radius:18px;background:#151b2c;display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px}
+.pp-amount-box input{width:62%;min-width:0;background:transparent;border:0;outline:0;text-align:right;font-size:40px;font-weight:900;color:#fff;font-variant-numeric:tabular-nums}
+.pp-amount-unit{font-size:28px;line-height:1}
+.pp-bonus-line{text-align:center;color:#48d6a0;font-size:14px;font-weight:900;margin:8px 0 12px}
+.pp-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:0 0 14px}
+.pp-presets button{height:43px;border-radius:13px;background:#252c43;border:1px solid #35405e;font-size:12px;font-weight:800;white-space:nowrap}
+.pp-presets button.on{border-color:#6b83ff;background:#303e68;color:#fff}
+.pp-main-pay{width:100%;height:54px;border-radius:17px;background:linear-gradient(100deg,#4c69ff,#7650f5);font-size:16px;font-weight:900;color:#fff;margin:2px 0 8px}
+.pp-main-pay:disabled{opacity:.4}
+.pp-gift-info{border-radius:17px;padding:14px;margin:8px 0 12px;background:#172d2c;border:1px solid #237c65}
+.pp-gift-info.bad{background:#2c1b2b;border-color:#87304c}
+.pp-gift-info b{display:block;font-size:15px;margin-bottom:4px}
+.pp-gift-info small{color:#a7c7c0;font-size:12px;line-height:1.35}
+.pp-gift-steps{display:grid;gap:10px;margin:14px 0}
+.pp-gift-step{display:flex;align-items:flex-start;gap:10px;font-size:14px;font-weight:700;line-height:1.35}
+.pp-gift-step i{width:30px;height:30px;border-radius:50%;background:#5b6fff;color:white;font-style:normal;font-weight:900;display:grid;place-items:center;flex:none}
+.pp-bonus-tabs{display:flex;gap:7px;margin:0 4px 10px}
+.pp-bonus-tabs button{padding:7px 14px;border-radius:14px;background:#252c43;color:#aeb8d0;font-weight:800;font-size:12px}
+.pp-bonus-tabs button.on{background:#526dff;color:#fff}
+.pp-bonus-soon{padding:22px 12px;text-align:center;border:1px dashed #3b496d;border-radius:17px;color:#aeb8d0;font-size:13px}
+@media(max-height:760px){.mbox.ppx{max-height:96%;padding-top:10px}.pp-choice button{min-height:80px}.pp-choice .pp-choice-ic{height:34px}.pp-bimg{height:120px}}
+
 /* ---- bonus page ---- */
 
 /* ---- duels ---- */
@@ -2754,26 +2796,43 @@ function payModal(){
   if(PAY.step==='method'){
     h=methodHTML();
   }else if(PAY.step==='amount'){
-    var m=METHODS.filter(function(x){return x.id===PAY.m})[0];
-    h='<h3>'+m.name+'</h3><p>Сколько '+currencyName()+' нужно зачислить</p>'+(PAY.m==='chain'&&CH_ENDPOINT?'':DEMO)+
-      '<div class="amts">'+(S.currency==='rub'?[100,500,1000,2500,5000,10000].map(function(r){return r/R.rub}):(PAY.m==='chain'?[5,10,25,50,100]:[1,5,10,25,50,100])).map(function(a){return '<button data-a="pamt" data-v="'+a+'" class="'+(PAY.amt===a?'on':'')+'">'+fp(a)+' '+gs(16)+'</button>'}).join('')+'</div>'+
-      '<label class="fl" style="margin-bottom:10px;height:46px"><span>Своя сумма</span><input id="pa" inputmode="decimal" placeholder="0" value="'+fp(PAY.amt||0)+'" style="text-align:right;font-weight:700"></label>'+
-      (PAY.m==='chain'?'<div class="seg" style="grid-template-columns:repeat('+chCoins().length+',1fr);margin-bottom:10px">'+chCoins().map(function(c){return '<button data-a="pcoin" data-v="'+c.id+'" class="'+((PAY.coin||'ton')===c.id?'on':'')+'">'+c.n+'<br><small>'+c.net+'</small></button>'}).join('')+'</div>':'')+
-      (PAY.m==='cb'?'<div class="seg" style="grid-template-columns:1fr 1fr;margin-bottom:10px">'+['USDT','TON'].map(function(a){return '<button data-a="passet" data-v="'+a+'" class="'+(PAY.asset===a?'on':'')+'">'+a+'</button>'}).join('')+'</div>':'')+
-      '<div class="sum"><span>К оплате</span><b id="psum">'+payTotal()+'</b></div>'+
-      (PAY.m==='sbp'?'<div class="note" style="margin:0 0 6px;display:flex;align-items:center;gap:8px">'+rubImg(22)+'<span>Рубли конвертируются в Hunt Coin автоматически: 1 ₽ = 1 Hunt Coin. Вы получите <b>'+fmt(Math.ceil(PAY.amt*R.rub),0)+' HC</b></span></div>':'')+
-      '<div class="note" style="margin:0 0 6px">Курс: 1 Gram = '+fmt(R.ton)+' TON ≈ $'+fmt(R.usd)+' ≈ '+fmt(R.stars,1)+' ★ ≈ '+fmt(R.rub,0)+' Hunt Coin (оценка)</div>'+
-      '<div class="mbtn"><button data-a="pback">Назад</button><button class="p" id="ppay" data-a="ppay"'+(PAY.amt>=(PAY.m==='chain'?5:1)?'':' disabled')+'>Оплатить</button></div>';
+    var stars=PAY.m==='stars',unit=stars?'★':'💎';
+    var display=stars?Math.ceil((PAY.amt||.7)*R.stars-1e-6):PAY.amt;
+    var presets=stars?[50,100,500,1000]:[5,10,25,100];
+    h='<div class="pp"><div class="pp-top"><button class="pp-x" data-a="pback" aria-label="Назад">'+ic('left',18)+'</button><h3>'+(stars?'Пополнение Stars':'Пополнение GRAM')+'</h3><button class="pp-x" data-a="mc" aria-label="Закрыть">'+ic('x',18)+'</button></div>'+
+      '<div class="pp-choice" style="margin-bottom:14px">'+
+       '<button data-a="ppmode" data-v="gram" class="'+(!stars?'on':'')+'"><span class="pp-choice-ic">'+curIcon('gram',32)+'</span><b>GRAM</b></button>'+
+       '<button data-a="ppmode" data-v="stars" class="'+(stars?'on':'')+'"><span class="pp-choice-ic">'+starImg(32)+'</span><b>Stars</b></button>'+
+       '<button data-a="ppmode" data-v="gift"><span class="pp-choice-ic" style="font-size:30px">🎁</span><b>Подарком</b></button>'+
+      '</div>'+
+      '<div class="pp-amount-head">Сумма пополнения</div>'+
+      '<div class="pp-amount-box"><input id="pa" inputmode="decimal" value="'+display+'" aria-label="Сумма пополнения"><span class="pp-amount-unit">'+unit+'</span></div>'+
+      '<div class="pp-bonus-line">+'+(Math.round((PAY.amt||0)*.05*100)/100).toLocaleString('ru-RU')+' 💎 бонус (+5%)</div>'+
+      '<div class="pp-presets">'+presets.map(function(v){var raw=stars?v/R.stars:v;return '<button data-a="pamt" data-v="'+raw+'" class="'+(Math.abs(display-v)<.001?'on':'')+'">+'+v+' '+(stars?'★':'💎')+'</button>'}).join('')+'</div>'+
+      '<button class="pp-main-pay" id="ppay" data-a="ppay" '+(PAY.amt>=(stars?.7:5)?'':'disabled')+'>'+(stars?'Оплатить звёздами':'Открыть кошелёк')+'</button>'+
+      '<div class="pp-h2"><b>Бонусы за пополнение</b><span class="pp-q" data-a="pbq" aria-label="Как это работает">?</span></div>'+
+      '<p class="note" style="margin:0 2px 4px">При успешном пополнении на баланс дополнительно начисляется 5%.</p>'+
+      '<div class="mbtn"><button data-a="pback">Назад</button></div></div>';
+  }else if(PAY.step==='gift'){
+    h='<div class="pp"><div class="pp-top"><button class="pp-x" data-a="pback" aria-label="Назад">'+ic('left',18)+'</button><h3>Внести подарком</h3><button class="pp-x" data-a="mc" aria-label="Закрыть">'+ic('x',18)+'</button></div>'+
+      '<div class="pp-choice"><button data-a="ppmode" data-v="gram"><span class="pp-choice-ic">'+curIcon('gram',32)+'</span><b>GRAM</b></button><button data-a="ppmode" data-v="stars"><span class="pp-choice-ic">'+starImg(32)+'</span><b>Stars</b></button><button class="on"><span class="pp-choice-ic" style="font-size:30px">🎁</span><b>Подарком</b></button></div>'+
+      '<div class="pp-gift-info"><b>✓ NFT-подарки Telegram</b><small>Принимаем NFT-подарки по текущей рыночной цене. После проверки стоимость будет зачислена на баланс.</small></div>'+
+      '<div class="pp-gift-info bad"><b>⊘ Обычные подарки за звёзды</b><small>Не принимаем.</small></div>'+
+      '<div class="pp-gift-info bad"><b>⊘ Подарки через блокчейн TON</b><small>Не отправляйте их на TON-кошелёк для пополнения — такие переводы не будут распознаны как NFT-депозит.</small></div>'+
+      '<div class="pp-gift-steps"><div class="pp-gift-step"><i>1</i><span>Отправьте NFT-подарок в чат <b>@CaseHuntBot</b>.</span></div><div class="pp-gift-step"><i>2</i><span>Дождитесь появления подарка в инвентаре и проверки его рыночной цены.</span></div></div>'+
+      '<a class="pp-main-pay" style="display:grid;place-items:center;text-decoration:none" href="https://t.me/CaseHuntBot" target="_blank" rel="noopener">Отправить NFT</a>'+
+      '<p class="note" style="margin:4px 2px">Зачисление за NFT вручную не имитируется: сумма появится только после подтверждения подарка.</p></div>';
   }else if(PAY.step==='chain'){
     h=chHTML();
   }else if(PAY.step==='wait'){
     var tx={ton:'Подтвердите перевод в кошельке '+(S.wallet?S.wallet.name:'')+'…',cb:'Открываем счёт в Crypto Bot…',stars:'Подтвердите оплату звёздами в Telegram…',sbp:'Ожидаем перевод по СБП…'}[PAY.m];
     h='<h3>'+payTotal()+'</h3><p>'+tx+'</p><div class="spin"></div><div class="mbtn"><button data-a="pcancel">Отменить</button></div>';
   }else{
-    h='<h3 style="color:var(--good)">Баланс пополнен</h3><p>Зачислено '+(PAY.m==='sbp'?fmt(Math.ceil(PAY.amt*R.rub),0)+' Hunt Coin':fp(PAY.amt)+' '+currencyName())+(PAY.m==='stars'||(PAY.m==='chain'&&S.ch&&!S.ch.demo)?'':' (демо)')+'.</p><div class="res" style="background:var(--surface2);font-size:0;gap:10px;display:flex;align-items:center;justify-content:center"><b style="font-size:40px;font-variant-numeric:tabular-nums">+'+fp(PAY.amt)+'</b>'+gs(36)+'</div>'+(PAY.got?'<div class="note" style="margin:0 0 10px;text-align:center">Бонус: подарок «'+PAY.got.name+'» на '+fp(PAY.got.price)+' '+curSym()+' уже в инвентаре. Улучшите его в 30 раз, чтобы продать или вывести.</div>':'')+'<div class="mbtn"><button class="p" data-a="mc">Готово</button></div>';
+    var bonus=PAY.bonus||0;
+    h='<h3 style="color:var(--good)">Баланс пополнен</h3><p>Зачислено '+fp(PAY.amt)+' '+currencyName()+(bonus?' + '+fp(bonus)+' бонуса (+5%)':'')+'.</p><div class="res" style="background:var(--surface2);font-size:0;gap:10px;display:flex;align-items:center;justify-content:center"><b style="font-size:40px;font-variant-numeric:tabular-nums">+'+fp(PAY.amt+bonus)+'</b>'+gs(36)+'</div><div class="mbtn"><button class="p" data-a="mc">Готово</button></div>';
   }
   setModal(h);
-  if(modal.firstChild)modal.firstChild.classList.toggle('ppx',PAY.step==='method');
+  if(modal.firstChild)modal.firstChild.classList.toggle('ppx',PAY.step==='method'||PAY.step==='gift'||PAY.step==='amount');
 }
 var TGCK='<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#3390ec"/><path d="M7.5 12.5l3 3 6-6.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',TGRING='<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9.2" stroke="#48484a" stroke-width="1.8"/></svg>';
 function tgSq(bg,icn){return '<span class="tg-sq" style="background:'+bg+'">'+ic(icn,17)+'</span>'}
@@ -2789,7 +2848,7 @@ function balHTML(){
    '<button class="tg-btn" data-a="topup">Пополнить баланс</button>'+(CH_ENDPOINT?'<button class="tg-link" data-a="payout">Вывести деньги</button>':'')+'<button class="tg-link" data-a="mc">Закрыть</button>';
 }
 function balModal(keep){if(keep){modal.innerHTML='<div class="mbox noanim">'+balHTML()+'</div>'}else openModal(balHTML())}
-function topup(){PAY.step='method';PAY.m=null;PAY.tok++;if(chLive()){PAY.step='chain';PAY.m='chain'}payModal()}
+function topup(){PAY.step='method';PAY.m=null;PAY.site=PAY.site||'rub';PAY.bonusKind=PAY.bonusKind||'gift';PAY.bonus=0;PAY.tok++;if(chLive()){PAY.step='chain';PAY.m='chain'}payModal()}
 
 /* ---------- crypto deposit (on-chain): адрес + memo, статусы, зачисление ---------- */
 var CH_ENDPOINT=location.origin;  /* платежи проверяются только сервером этого сайта */
@@ -2829,12 +2888,13 @@ function chDone(invoiceId){
   var cur=h===S.ch,stars=h.coin==='stars',coin=chCoin(h.coin);h.st='done';
   var paid=stars?fmt(h.amt,0)+' ★':chFmt(h.amt,coin)+' · '+coin.net,shown=modal.classList.contains('on')&&(stars?PAY.step==='wait'&&PAY.m==='stars':cur);
   /* прибавляем сумму счёта: замена баланса суммой пополнений стёрла бы выигрыши и вернула потраченное */
-  S.bal=Math.round((S.bal+h.g)*100)/100;
+  var bonus=Math.round(h.g*.05*100)/100,total=Math.round((h.g+bonus)*100)/100;
+  S.bal=Math.round((S.bal+total)*100)/100;
   if(!cur)S.chp=S.chp.filter(function(x){return x!==h});
   var pid=Date.now()*1000+chRnd(1000);
-  S.pay.unshift({id:pid,t:Date.now(),m:stars?'stars':'chain',amt:h.g,paid:paid});S.pay=S.pay.slice(0,30);
-  LOG('money','Подтверждено сервером: пополнение +'+fp(h.g)+' '+currencyName()+' · '+paid);
-  PAY.m=stars?'stars':'chain';PAY.amt=h.g;PAY.won=null;PAY.got=null;save();
+  S.pay.unshift({id:pid,t:Date.now(),m:stars?'stars':'chain',amt:total,paid:paid,baseAmt:h.g,bonus:bonus});S.pay=S.pay.slice(0,30);
+  LOG('money','Подтверждено сервером: пополнение +'+fp(h.g)+' '+currencyName()+' + '+fp(bonus)+' бонус (+5%) · '+paid);
+  PAY.m=stars?'stars':'chain';PAY.amt=h.g;PAY.bonus=bonus;PAY.won=null;PAY.got=null;save();
   if(shown){PAY.step='done';payModal()}else toast('Зачислено '+fp(h.g)+' '+currencyName());
   render();
 }
@@ -3006,8 +3066,10 @@ function curSym(){return S.currency==='stars'?'★':S.currency==='rub'?'HC':'Gra
 function bonusGift(i){var t=BON[i][1],best=null,bd=1e9;CAT.forEach(function(c){var d=Math.abs(Math.log(c.price/t));if(d<bd){bd=d;best=c}});return best}
 function bonLocked(it){return !!(it&&it.bon)}
 function bonusHTML(){
-  var st=bdState();
-  return '<div class="pp-h2"><b>Бонусы за пополнение</b><span class="pp-q" data-a="pbq" aria-label="Как это работает">?</span></div>'+
+  var st=bdState(),kind=PAY.bonusKind||'gift';
+  var tabs='<div class="pp-bonus-tabs"><button class="'+(kind==='gift'?'on':'')+'" data-a="bonkind" data-v="gift">Подарок</button><button class="'+(kind==='skin'?'on':'')+'" data-a="bonkind" data-v="skin">Скин</button></div>';
+  if(kind==='skin')return '<div class="pp-h2"><b>Бонусы за пополнение</b><span class="pp-q" data-a="pbq" aria-label="Как это работает">?</span></div>'+tabs+'<div class="pp-bonus-soon">Бонусные скины пока не подключены. Выберите вкладку «Подарок» — там доступны NFT-подарки.</div>';
+  return '<div class="pp-h2"><b>Бонусы за пополнение</b><span class="pp-q" data-a="pbq" aria-label="Как это работает">?</span></div>'+tabs+
    '<div class="pp-rst">Один платёж — один бонус. Новые в 00:00 МСК ('+resetLeft()+')</div>'+
    '<div class="pp-bon">'+BON.map(function(t,i){
      var g=bonusGift(i),got=!!st.got[i];
@@ -3029,12 +3091,34 @@ function bonusHowHTML(){
 function bonusHow(){openModal(bonusHowHTML());if(modal.firstChild)modal.firstChild.classList.add('ppx')}
 function rbgSafe(it){return hue(it.hue==null?40:it.hue)}
 function methodHTML(){
-  var tab=PAY.tab||'rub',cur=PTABS.filter(function(x){return x[0]===tab})[0]||PTABS[0];
-  return '<div class="pp"><div class="pp-top"><h3>Пополнить баланс</h3><button class="pp-x" data-a="mc" aria-label="Закрыть">'+ic('x',18)+'</button></div>'+DEMO+
-   '<div class="pp-tabs">'+PTABS.map(function(x){return '<button class="'+(x[0]===tab?'on':'')+'" data-a="pptab" data-v="'+x[0]+'"><b>'+x[1]+'</b><small>'+x[2]+'</small></button>'}).join('')+'</div>'+
-   cur[3].map(function(id){var m=METHODS.filter(function(x){return x.id===id})[0],lock=id==='ton'&&!S.wallet;
-     return '<button class="pp-row" data-a="pm" data-v="'+id+'"><span class="pp-i" style="background:'+PCOL[id]+'">'+(id==='stars'?starImg(34):ic(m.ic,28))+'</span><span class="pp-n"><b>'+m.name+'</b><small>'+(lock?'Сначала подключите кошелёк':m.sub)+'</small></span><span class="pp-min">'+PMIN[id]+'</span></button>'}).join('')+
-   '</div>';
+  var site=PAY.site||'rub';
+  var rub=[
+    ['🎟️','Подарочная карта','от 250 ₽'],
+    ['🟢','SberPay','от 500 ₽'],
+    ['🟡','Т-Банк','от 300 ₽'],
+    ['✳️','СБП через Stars','оплата в Telegram']
+  ];
+  var crypto=[
+    ['💎','TON / GRAM','от 5 TON','gram'],
+    ['₮','Crypto Bot','USDT или TON','soon']
+  ];
+  var rows=(site==='rub'?rub:crypto);
+  return '<div class="pp"><div class="pp-top"><h3>Пополнить баланс</h3><button class="pp-x" data-a="mc" aria-label="Закрыть">'+ic('x',18)+'</button></div>'+
+   '<div class="pp-choice">'+
+    '<button data-a="ppmode" data-v="gram"><span class="pp-choice-ic">'+curIcon('gram',38)+'</span><b>GRAM</b><small>+5% БОНУС</small></button>'+
+    '<button data-a="ppmode" data-v="stars"><span class="pp-choice-ic">'+starImg(38)+'</span><b>Stars</b><small>+5% БОНУС</small></button>'+
+    '<button data-a="ppmode" data-v="gift"><span class="pp-choice-ic" style="font-size:34px">🎁</span><b>Подарком</b><small>NFT GIFTS</small></button>'+
+   '</div>'+
+   '<div class="pp-section-title">Пополнить через сайт</div>'+
+   '<div class="pp-site-switch"><button class="'+(site==='rub'?'on':'')+'" data-a="ppsite" data-v="rub">🔵 Рубли</button><button class="'+(site==='crypto'?'on':'')+'" data-a="ppsite" data-v="crypto">🟢 Крипта</button></div>'+
+   '<div class="pp-pay-grid">'+rows.map(function(x){
+     var active=x[3]==='gram';
+     return '<button class="pp-pay-method" '+(active?'data-a="ppmode" data-v="gram"':'data-a="soon"')+'>'+
+      '<span class="pp-pay-ic">'+x[0]+'</span><span class="pp-pay-copy"><b>'+x[1]+'</b><small>'+x[2]+'</small></span>'+
+      (active?'':'<span class="pp-unavailable">СКОРО</span>')+'</button>';
+   }).join('')+'</div>'+
+   (site==='rub'?'<p class="note" style="margin:10px 2px 0">Рублёвые способы появятся после подключения платёжного провайдера. Сейчас доступны GRAM и Telegram Stars.</p>':'<p class="note" style="margin:10px 2px 0">Криптооплата доступна через TON в сети TON. Crypto Bot пока не подключён.</p>')+
+   bonusHTML()+'</div>';
 }
 function awardBonuses(pid){
   /* один платёж — один бонус: самая крупная карточка не выше суммы платежа, ещё не взятая сегодня */
@@ -3053,7 +3137,7 @@ function startPay(){toast('Этот способ оплаты пока не по
 function starsStart(){
   var tg=window.Telegram&&Telegram.WebApp,g=Math.round(Number(PAY.amt)*100)/100;
   if(!tg||!tg.initData||!tg.openInvoice){toast('Оплата звёздами работает только внутри Telegram');return}
-  if(!(g>=1)){toast('Минимальное пополнение — 1 '+currencyName());return}
+  if(!(g>=.7)){toast('Минимальное пополнение — 50 ★');return}
   var h={id:'s'+Date.now().toString(36)+chRnd(1e6).toString(36),coin:'stars',g:g,amt:0,addr:'',st:'wait',exp:Date.now()+9e5},tok=++PAY.tok;
   PAY.step='wait';payModal();
   var back=function(msg){if(PAY.tok!==tok||PAY.step!=='wait')return;PAY.step='amount';if(modal.classList.contains('on'))payModal();if(msg)toast(msg)};
@@ -6369,6 +6453,13 @@ document.addEventListener('click',function(e){
    case 'claim':
      S.free=Date.now();var g=CI(200+Math.floor(Math.random()*50));addInv(g,'free');LOG('money','Ежедневный подарок: «'+g.name+'»');save();closeModal();render();toast('Получен подарок «'+g.name+'»');break;
    case 'topup':closeDD();topup();break;
+   case 'ppmode':
+     if(v==='gift'){PAY.m='gift';PAY.step='gift'}
+     else{PAY.m=v==='stars'?'stars':'chain';PAY.step='amount';PAY.amt=v==='stars'?Math.max(.7,PAY.amt||1):Math.max(5,PAY.amt||5)}
+     payModal();break;
+   case 'ppsite':PAY.site=v;payModal();break;
+   case 'bonkind':PAY.bonusKind=v;payModal();break;
+   case 'soon':toast('Этот способ оплаты пока не подключён. Доступны GRAM и Telegram Stars.');break;
    case 'pm':
      if(v==='chain'&&chLive()){PAY.m='chain';PAY.step='chain';payModal();break}
      if(v==='ton'&&!S.wallet){toast('Сначала подключите кошелёк');walletModal();break}
@@ -6390,9 +6481,8 @@ document.addEventListener('click',function(e){
      U.use=U.use.filter(function(id){return !!find(S.inv,id)});
      LOG('money','Возврат платежа −'+fp(rp.amt)+' '+currencyName()+(cb?' · бонус отменён':''));save();render();payHistory();toast(cb?'Платёж возвращён, бонус отменён':'Платёж возвращён');break;
    case 'pbon':
-     var bi=parseInt(v,10);if(PAY.m!=='stars'&&PAY.m!=='chain')PAY.m=S.currency==='stars'?'stars':'chain';
-     PAY.amt=Math.max(1,Math.ceil(BON[bi][0]*100)/100);PAY.step='amount';payModal();break;
-   case 'pback':PAY.step='method';payModal();break;
+     var bi=parseInt(v,10);PAY.m='stars';PAY.amt=Math.max(.7,Math.ceil(BON[bi][0]*100)/100);PAY.step='amount';payModal();break;
+   case 'pback':PAY.step='method';PAY.m=null;payModal();break;
    case 'pamt':PAY.amt=parseFloat(v);payModal();break;
    case 'passet':PAY.asset=v;payModal();break;
    case 'ppay':if(PAY.m==='chain')chStart();else if(PAY.m==='stars')starsStart();else startPay();break;
@@ -6420,7 +6510,7 @@ document.addEventListener('click',function(e){
 document.addEventListener('input',function(e){
   var t=e.target;
   if(t.id==='q'){U.q=t.value;U.page=0;renderSheet(true)}
-  else if(t.id==='pa'){var shownAmt=parseFloat(String(t.value).replace(',','.'))||0;PAY.amt=shownAmt/curRate();var ps=$('#psum');if(ps)ps.textContent=payTotal();var pp=$('#ppay');if(pp)pp.disabled=!(PAY.amt>=(PAY.m==='chain'?5:1));document.querySelectorAll('.amts button').forEach(function(b){b.classList.toggle('on',parseFloat(b.dataset.v)===PAY.amt)})}
+  else if(t.id==='pa'){var shownAmt=parseFloat(String(t.value).replace(',','.'))||0;PAY.amt=PAY.m==='stars'?shownAmt/R.stars:shownAmt;var pp=$('#ppay');if(pp)pp.disabled=!(PAY.amt>=(PAY.m==='chain'?5:PAY.m==='stars'?.7:1));var bn=document.querySelector('.pp-bonus-line');if(bn)bn.textContent='+'+(Math.round(PAY.amt*.05*100)/100).toLocaleString('ru-RU')+' 💎 бонус (+5%)';}
   else if(t.id==='cq'){U.cq=t.value;renderList()}
   else if(t.id==='chs'){applyChance(parseInt(t.value,10))}
   else if(t.id==='mxs'){t.style.setProperty('--p',(t.value/10)+'%');var uq=useBundle();if(uq){var mq=valToMx(uq,parseInt(t.value,10)),tq=uq.price*mq,bq=null,bdq=1e9;upList(uq).forEach(function(c){var d=Math.abs(Math.log(c.price/tq));if(d<bdq){bdq=d;bq=c}});if(bq&&(!U.target||U.target.id!==bq.id)){U.target=bq;U.mult=null;refreshGame()}}}

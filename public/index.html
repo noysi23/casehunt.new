@@ -514,7 +514,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* CaseHunt top-up flow */
 .pp-choice{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:2px 0 18px}
 .pp-choice button{min-width:0;min-height:94px;padding:12px 5px 10px;border-radius:18px;background:#1b2032;border:1px solid #303a58;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}
-.pp-choice button:active,.pp-choice button:focus-visible{border-color:#6388ff;background:#202b48}
+.pp-choice button:active,.pp-choice button:focus-visible,.pp-choice button.on{border-color:#6388ff;background:#202b48;box-shadow:0 0 0 1px rgba(99,136,255,.25)}
 .pp-choice .pp-choice-ic{height:42px;display:grid;place-items:center}
 .pp-choice b{font-size:14px;font-weight:800;white-space:nowrap}
 .pp-choice small{font-size:10px;color:#8ea8ff;font-weight:800}
@@ -2810,8 +2810,7 @@ function payModal(){
       '<div class="pp-bonus-line">+'+(Math.round((PAY.amt||0)*.05*100)/100).toLocaleString('ru-RU')+' 💎 бонус (+5%)</div>'+
       '<div class="pp-presets">'+presets.map(function(v){var raw=stars?v/R.stars:v;return '<button data-a="pamt" data-v="'+raw+'" class="'+(Math.abs(display-v)<.001?'on':'')+'">+'+v+' '+(stars?'★':'💎')+'</button>'}).join('')+'</div>'+
       '<button class="pp-main-pay" id="ppay" data-a="ppay" '+(PAY.amt>=(stars?.7:5)?'':'disabled')+'>'+(stars?'Оплатить звёздами':'Открыть кошелёк')+'</button>'+
-      '<div class="pp-h2"><b>Бонусы за пополнение</b><span class="pp-q" data-a="pbq" aria-label="Как это работает">?</span></div>'+
-      '<p class="note" style="margin:0 2px 4px">При успешном пополнении на баланс дополнительно начисляется 5%.</p>'+
+      '<p class="note" style="margin:0 2px 4px">При успешном пополнении на баланс дополнительно начисляется 5%.</p>'+bonusHTML()+
       '<div class="mbtn"><button data-a="pback">Назад</button></div></div>';
   }else if(PAY.step==='gift'){
     h='<div class="pp"><div class="pp-top"><button class="pp-x" data-a="pback" aria-label="Назад">'+ic('left',18)+'</button><h3>Внести подарком</h3><button class="pp-x" data-a="mc" aria-label="Закрыть">'+ic('x',18)+'</button></div>'+
@@ -6455,7 +6454,7 @@ document.addEventListener('click',function(e){
    case 'topup':closeDD();topup();break;
    case 'ppmode':
      if(v==='gift'){PAY.m='gift';PAY.step='gift'}
-     else{PAY.m=v==='stars'?'stars':'chain';PAY.step='amount';PAY.amt=v==='stars'?Math.max(.7,PAY.amt||1):Math.max(5,PAY.amt||5)}
+     else{PAY.m=v==='stars'?'stars':'chain';PAY.step='amount';PAY.amt=v==='stars'?1000/R.stars:5}
      payModal();break;
    case 'ppsite':PAY.site=v;payModal();break;
    case 'bonkind':PAY.bonusKind=v;payModal();break;

@@ -8,6 +8,8 @@
  *   usdt_trc  — USDT TRC-20 на TRON_ADDR, опознаётся по уникальной сумме
  * Уникальная сумма = сумма + от 0.0001 до 0.0099, клиент должен отправить её до последнего знака.
  *
+ *   stars     — Telegram Stars (XTR): ссылка на счёт от бота, подтверждение приходит на вебхук /tg/webhook (ставится сам)
+ *               ENV: STARS_PER_GRAM (по умолчанию 71.3, как в странице), SUPPORT_CONTACT (для ответа на /paysupport)
  *   cb_usdt / cb_ton — счёт в Crypto Bot (Crypto Pay API), оплата внутри Telegram, адрес не нужен
  *
  * ENV: TON_ADDR, TRON_ADDR, PORT, GRAM_USD (курс 1 Gram в USD), TONCENTER_KEY (необязательно),
@@ -39,7 +41,8 @@ const USDT_TON = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
 /* перевод TON опознаётся по уникальному комментарию, поэтому опоздавшую оплату тоже можно безопасно зачислить */
 const LATE_MS = 7 * 86400e3;
 const botToken = () => (process.env.BOT_TOKEN || '').trim();
-const TTL = 15 * 60e3, NEED = { ton: 1, usdt_ton: 1, usdt_trc: 19, cb_usdt: 1, cb_ton: 1 };
+const TTL = 15 * 60e3, NEED = { ton: 1, usdt_ton: 1, usdt_trc: 19, cb_usdt: 1, cb_ton: 1, stars: 1 };
+const STARS_PER_GRAM = Number(process.env.STARS_PER_GRAM || 71.3);
 const WHEEL_COOLDOWN = 48 * 60 * 60 * 1000;
 const WHEEL_PRIZES = [
   { id: 'rose', name: 'Роза', em: '🌹', price: 0.1, kind: 'gift', weight: 28, slot: 0 },
@@ -134,6 +137,13 @@ const tcH = process.env.TONCENTER_KEY ? { 'X-API-Key': process.env.TONCENTER_KEY
 async function create(id, coin, gram) {
   if (!NEED[coin] || !(gram >= (coin === 'ton' ? 5 : 1) && gram <= 5000)) return null;
   if (coin === 'ton' && !TON_ADDR) return null;
+  if (coin === 'stars') {
+    const g = Math.round(gram * 100) / 100, stars = Math.ceil(g * STARS_PER_GRAM - 1e-6);
+    if (stars > 100000) return null;                         // предел Telegram на один счёт
+    const r = await tg('createInvoiceLink', { title: 'CaseHunt', description: 'Пополнение баланса на ' + g + ' Gram', payload: id, currency: 'XTR', prices: [{ label: g + ' Gram', amount: stars }] });
+    if (!r.ok) throw new Error('createInvoiceLink: ' + r.description);
+    return { id, coin, gram: g, amount: stars, url: r.result, state: 'wait', conf: 0, need: 1, expires: Date.now() + TTL };
+  }
   if (coin.startsWith('cb_')) {
     if (!CP_TOKEN) return null;
     const asset = coin === 'cb_ton' ? 'TON' : 'USDT', amount = asset === 'TON' ? gram : Math.ceil(gram * GRAM_USD * 100) / 100;
@@ -180,7 +190,7 @@ async function incoming(coin, since) {
 }
 
 /* счёт ещё ждёт перевод: открытый, либо TON-счёт, просроченный не более LATE_MS назад */
-const payable = i => !i.invoiceId && (i.state === 'wait' || (i.coin === 'ton' && i.state === 'exp' && Date.now() - i.expires < LATE_MS));
+const payable = i => !i.invoiceId && i.coin !== 'stars' && (i.state === 'wait' || (i.coin === 'ton' && i.state === 'exp' && Date.now() - i.expires < LATE_MS));
 
 async function scan() {
   const cbs = [...inv.values()].filter(i => i.invoiceId && i.state === 'wait');
@@ -227,6 +237,53 @@ function tgVerify(initData, maxAge) {
 function user(initData, strict, maxAge = 86400) {
   if (!botToken()) return strict ? null : { id: 0 };
   return tgVerify(initData, maxAge);
+}
+
+/* ---------- Telegram Stars ---------- */
+/* PUBLIC_URL учитывается, только если это настоящий адрес: иначе ломаются манифест кошелька и вебхук */
+const publicUrl = () => { const v = (process.env.PUBLIC_URL || '').trim().replace(/\/+$/, ''); return /^https?:\/\/[^\s/]+\.[^\s]+$|^https?:\/\/localhost/.test(v) ? v : ''; };
+const tg = async (method, body) => (await fetch(`https://api.telegram.org/bot${botToken()}/${method}`,
+  { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(10000) })).json();
+const hookSecret = () => crypto.createHmac('sha256', botToken()).update('casehunt-webhook').digest('hex');
+let starsStatus = 'off';
+async function setupStars() {
+  /* вебхук ставится только на Railway, чтобы локальный запуск не перехватил платежи боевого бота */
+  const origin = publicUrl() || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '');
+  if (!botToken() || !process.env.RAILWAY_ENVIRONMENT_ID || !origin.startsWith('https://')) return;
+  try {
+    const url = origin + '/tg/webhook', info = await tg('getWebhookInfo');
+    if (!info.ok) throw new Error(info.description);
+    if (info.result.url && new URL(info.result.url).host !== new URL(url).host) {
+      starsStatus = 'webhook_busy';
+      return console.error('Stars выключены: у бота уже есть вебхук на другом сервере', new URL(info.result.url).host);
+    }
+    const r = await tg('setWebhook', { url, secret_token: hookSecret(), allowed_updates: ['message', 'pre_checkout_query'] });
+    if (!r.ok) throw new Error(r.description);
+    starsStatus = 'ok'; console.log('Stars: вебхук установлен', url);
+  } catch (e) { starsStatus = 'failed'; console.error('Stars: вебхук не установлен, повтор через минуту', e.message); setTimeout(setupStars, 60000).unref(); }
+}
+setupStars();
+
+const starsInvoice = (payload, from, p) => {
+  const i = inv.get(payload);
+  return i && i.coin === 'stars' && from && i.uid === from.id && p.currency === 'XTR' && p.total_amount === i.amount ? i : null;
+};
+async function telegramUpdate(u) {
+  const q = u.pre_checkout_query, m = u.message;
+  if (q) { /* Telegram ждёт ответ 10 секунд; отказ означает, что звёзды не списываются */
+    const i = starsInvoice(q.invoice_payload, q.from, q), ok = !!i && !i.credited;
+    await tg('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: q.id, ok } : { pre_checkout_query_id: q.id, ok, error_message: 'Счёт устарел. Создайте новый в игре.' });
+  } else if (m && m.successful_payment) {
+    const p = m.successful_payment, i = starsInvoice(p.invoice_payload, m.from, p);
+    if (!i) return console.error('Stars: оплата без счёта, нужна ручная проверка. charge', p.telegram_payment_charge_id, 'user', m.from && m.from.id, p.total_amount, 'XTR');
+    /* ключ по номеру списания: повтор вебхука не удвоит баланс, а вторая оплата той же ссылки не пропадёт.
+       В ledger (лимит крипто-выплат) звёзды не входят. */
+    db.creditBalance(i.uid, i.gram, 'stars:' + p.telegram_payment_charge_id);
+    i.state = 'done'; i.credited = true; i.tx = p.telegram_payment_charge_id; touch(); flush();
+    console.log('stars credited', i.id, i.gram);
+  } else if (m && /^\/paysupport\b/.test(m.text || '')) {
+    await tg('sendMessage', { chat_id: m.chat.id, text: 'Вопросы по оплате: ' + (process.env.SUPPORT_CONTACT || 'напишите владельцу CaseHunt') + '. Укажите дату и сумму платежа.' });
+  }
 }
 
 /* проверяем токен у самого Telegram; в лог и /health попадает только результат, не токен */
@@ -303,7 +360,7 @@ async function apiSave(req, send) {
 const apiFail = send => e => { console.error('api', e && e.message); send(e && e.message === 'too large' ? 413 : 400, { error: 'bad request' }); };
 
 function siteOrigin(req) {
-  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, '');
+  if (publicUrl()) return publicUrl();
   const host = (req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim();
   const proto = (req.headers['x-forwarded-proto'] || (/^localhost|^127\./.test(host) ? 'http' : 'https')).split(',')[0].trim();
   return proto + '://' + host;
@@ -322,6 +379,10 @@ http.createServer((req, res) => {
     send(200, db.stats());
   } else if (req.method === 'GET' && path0 === '/tonconnect-manifest.json') {
     const o = siteOrigin(req); send(200, { url: o, name: 'CaseHunt', iconUrl: o + '/icon-180.png' });
+  } else if (req.method === 'POST' && path0 === '/tg/webhook') {
+    if (!botToken() || !safeEq(req.headers['x-telegram-bot-api-secret-token'] || '', hookSecret())) return send(401, { error: 'unauthorized' });
+    readBody(req, 1e5).then(b => telegramUpdate(JSON.parse(b))).then(() => send(200, { ok: true }),
+      e => { console.error('webhook', e && e.message); send(500, { error: 'retry' }); });   // 500: Telegram пришлёт ещё раз
   } else if (req.method === 'POST' && req.url === '/deposit') {
     let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); });
     req.on('end', async () => {
@@ -332,6 +393,7 @@ http.createServer((req, res) => {
         if (!u || !u.id) { console.error('deposit: initData отклонён,', initData ? 'подпись или срок не прошли проверку' : 'пустой (открыто не из Mini App)'); return send(401, { error: 'bad initData' }); }
         if (typeof id !== 'string' || !id) return send(400, { error: 'bad params' });
         if (coin === 'ton' && !TON_ADDR) return send(503, { error: 'no_ton_address' });
+        if (coin === 'stars' && starsStatus !== 'ok') return send(503, { error: 'no_stars' });
         touchVerifiedUser(u);
         if (inv.has(id)) { const o = inv.get(id); return send(o.uid === u.id ? 200 : 403, o.uid === u.id ? o : { error: 'forbidden' }); }
         const o = await create(id.slice(0, 40), coin, Number(gram)); if (!o) return send(400, { error: 'bad params' });
@@ -391,7 +453,7 @@ http.createServer((req, res) => {
     const o = inv.get(decodeURIComponent(req.url.split('/').pop()));
     if (!o || o.uid !== u.id) return send(404, { error: 'not found' });
     send(200, { state: o.state, conf: o.conf, need: o.need, balance: o.state === 'done' ? db.getBalance(u.id) : undefined });
-  } else if (req.method === 'GET' && path0 === '/health') send(200, { ok: true, payments: { botToken: botStatus, tonAddress: !!TON_ADDR }, storage: { persistent: PERSISTENT } });
+  } else if (req.method === 'GET' && path0 === '/health') send(200, { ok: true, payments: { botToken: botStatus, tonAddress: !!TON_ADDR, stars: starsStatus }, storage: { persistent: PERSISTENT } });
   else if (req.method === 'GET' || req.method === 'HEAD') webServe(req, res);
   else send(404, { error: 'not found' });
 }).listen(PORT, () => console.log('casehunt on', PORT));

@@ -2236,6 +2236,7 @@ var U={tab:'cases',cq:'',cf:'all',csort:'desc',ctab:'gifts',cs:false,cid:null,qt
   sheet:false,sheetFor:'use',main:'inv',sub:'mine',sort:'desc',min:'',max:'',q:'',page:0,cart:{},cartOnly:false,ptab:'inv'};
 try{var raw=localStorage.getItem('giftup-v1');if(raw){var o=JSON.parse(raw);for(var k in o)S[k]=o[k]}}catch(e){}
 if(S.currency!=='stars'&&S.currency!=='rub')S.currency='gram';
+if(S.wallet&&!S.wallet.tc)S.wallet=null; /* не считаем ручной или демо-адрес подключённым кошельком */
 (function(){
   var m={};BASE.forEach(function(b){m[b[0]]=b[1]});STARS.forEach(function(b){m[b[0]]=b[1]});
   var W={Rifle:['🔫','rifle'],Blade:['🔪','blade'],Pistol:['🔫','pistol'],Dagger:['🗡️','dagger']};
@@ -2731,7 +2732,7 @@ function freeGift(){
 /* ---------- payments (demo) ---------- */
 var R={ton:1,rub:88.4,usdRub:82.66,stars:71.3,usd:1.07,starUsd:0.015,starUsdApp:0.0199}; /* 2026-11-15: TON $1.07 (ProFinance 14.11), CBR USD 82.66 (12.11) */ // 1 Gram = 1 TON ≈ $1.06; Stars bought on Fragment ≈ $0.015 → 1 Gram ≈ 70.7 ★ (in-app Telegram price ≈ $0.021 → ≈ 50 ★)
 var METHODS=[
-  {id:'chain',name:'Крипто-перевод',sub:'TON или USDT на адрес',ic:'wallet'},
+  {id:'chain',name:'Пополнение TON',sub:'Перевод TON от 5 TON с подтверждением сети',ic:'wallet'},
   {id:'ton',name:'TON-кошелёк',sub:'Перевод через TON Connect',ic:'wallet'},
   {id:'cb',name:'Crypto Bot',sub:'USDT или TON в Telegram',ic:'bolt'},
   {id:'stars',name:'Telegram Stars',sub:'Оплата звёздами',ic:'star'},
@@ -3013,7 +3014,7 @@ function methodHTML(){
    '<div class="pp-tabs">'+PTABS.map(function(x){return '<button class="'+(x[0]===tab?'on':'')+'" data-a="pptab" data-v="'+x[0]+'"><b>'+x[1]+'</b><small>'+x[2]+'</small></button>'}).join('')+'</div>'+
    cur[3].map(function(id){var m=METHODS.filter(function(x){return x.id===id})[0],lock=id==='ton'&&!S.wallet;
      return '<button class="pp-row" data-a="pm" data-v="'+id+'"><span class="pp-i" style="background:'+PCOL[id]+'">'+(id==='stars'?starImg(34):ic(m.ic,28))+'</span><span class="pp-n"><b>'+m.name+'</b><small>'+(lock?'Сначала подключите кошелёк':m.sub)+'</small></span><span class="pp-min">'+PMIN[id]+'</span></button>'}).join('')+
-   bonusHTML()+'</div>';
+   '</div>';
 }
 function awardBonuses(pid){
   /* один платёж — один бонус: самая крупная карточка не выше суммы платежа, ещё не взятая сегодня */

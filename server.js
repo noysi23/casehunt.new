@@ -103,7 +103,7 @@ setInterval(flush, 2000);
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { flush(); try { db.close(); } catch (e) {} process.exit(0); });
 const PAYOUT_MIN = Number(process.env.PAYOUT_MIN || 1), PAYOUT_MAX = Number(process.env.PAYOUT_MAX || 100), PAYOUT_DAY_MAX = Number(process.env.PAYOUT_DAY_MAX || 300);
 const led = uid => { let l = ledger.get(uid); if (!l) ledger.set(uid, l = { dep: 0, paid: 0, day: { d: '', sum: 0 } }); return l; };
-const credit = i => { touch(); if (i.uid && !i.credited) { i.credited = true; led(i.uid).dep += i.gram; db.creditBalance(i.uid, i.gram, 'deposit:' + i.id); } };
+const credit = i => { touch(); if (i.uid && !i.credited) { db.creditBalance(i.uid, i.gram, 'deposit:' + i.id); i.credited = true; led(i.uid).dep += i.gram; } };
 const get = (u, h) => fetch(u, { headers: h || {} }).then(r => r.json());
 const tcH = process.env.TONCENTER_KEY ? { 'X-API-Key': process.env.TONCENTER_KEY } : {};
 
@@ -223,7 +223,9 @@ async function apiSave(req, send) {
   const safeData = { ...d, bal: db.getBalance(u.id) };
   const r = db.putSave(u.id, rev, safeData);
   if (r.ok) return send(200, { ok: true, rev: r.rev });
-  send(409, { ok: false, conflict: true, save: r.current ? { rev: r.current.rev, data: JSON.parse(r.current.data) } : null });
+  const currentData = r.current ? JSON.parse(r.current.data) : null;
+  if (currentData) currentData.bal = db.getBalance(u.id);
+  send(409, { ok: false, conflict: true, save: r.current ? { rev: r.current.rev, data: currentData } : null });
 }
 const apiFail = send => e => { console.error('api', e && e.message); send(e && e.message === 'too large' ? 413 : 400, { error: 'bad request' }); };
 

@@ -123,8 +123,11 @@ const led = uid => { let l = ledger.get(uid); if (!l) ledger.set(uid, l = { dep:
 const credit = i => {
   touch();
   if (i.uid && !i.credited) {
-    db.creditBalance(i.uid, i.gram, 'deposit:' + i.id); i.credited = true; led(i.uid).dep += i.gram; flush();
-    console.log('deposit credited', i.id, i.gram);
+    const bonus = Math.round(i.gram * 0.05 * 100) / 100;
+    const total = Math.round((i.gram + bonus) * 100) / 100;
+    db.creditBalance(i.uid, total, 'deposit:' + i.id); i.credited = true;
+    i.bonus = bonus; i.creditedGram = total; led(i.uid).dep += total; flush();
+    console.log('deposit credited', i.id, i.gram, '+5% bonus', bonus);
   }
 };
 const get = async (u, h) => {
@@ -135,7 +138,7 @@ const get = async (u, h) => {
 const tcH = process.env.TONCENTER_KEY ? { 'X-API-Key': process.env.TONCENTER_KEY } : {};
 
 async function create(id, coin, gram) {
-  if (!NEED[coin] || !(gram >= (coin === 'ton' ? 5 : 1) && gram <= 5000)) return null;
+  if (!NEED[coin] || !(gram >= (coin === 'ton' ? 5 : coin === 'stars' ? 0.7 : 1) && gram <= 5000)) return null;
   if (coin === 'ton' && !TON_ADDR) return null;
   if (coin === 'stars') {
     const g = Math.round(gram * 100) / 100, stars = Math.ceil(g * STARS_PER_GRAM - 1e-6);

@@ -37,6 +37,31 @@ const GRAM_USD = Number(process.env.GRAM_USD || 1.07);
 const USDT_TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
 const USDT_TON = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
 const TTL = 15 * 60e3, NEED = { ton: 1, usdt_ton: 1, usdt_trc: 19, cb_usdt: 1, cb_ton: 1 };
+const WHEEL_COOLDOWN = 48 * 60 * 60 * 1000;
+const WHEEL_PRIZES = [
+  { id: 'rose', name: 'Роза', em: '🌹', price: 0.1, kind: 'gift', weight: 28, slot: 0 },
+  { id: 'heart', name: 'Сердце', em: '❤️', price: 0.15, kind: 'gift', weight: 24, slot: 1 },
+  { id: 'bear', name: 'Мишка', em: '🧸', price: 0.2, kind: 'gift', weight: 18, slot: 2 },
+  { id: 'present', name: 'Подарок', em: '🎁', price: 0.3, kind: 'gift', weight: 14, slot: 3 },
+  { id: 'cake', name: 'Торт', em: '🎂', price: 0.5, kind: 'gift', weight: 10, slot: 4 },
+  { id: 'instant-ramen', name: 'Instant Ramen', em: '🍜', price: 4.18, kind: 'telegram-gift', weight: 3, slot: 5 },
+  { id: 'vice-cream', name: 'Vice Cream', em: '🍨', price: 4.2, kind: 'telegram-gift', weight: 3, slot: 6 },
+  { id: 'pool-float', name: 'Pool Float', em: '🛟', price: 4.2, kind: 'telegram-gift', weight: 3, slot: 7 },
+  { id: 'xmas-stocking', name: 'Xmas Stocking', em: '🧦', price: 4.19, kind: 'telegram-gift', weight: 2, slot: 8 },
+  { id: 'whip-cupcake', name: 'Whip Cupcake', em: '🧁', price: 4.3, kind: 'telegram-gift', weight: 2, slot: 9 },
+  { id: 'candy-cane', name: 'Candy Cane', em: '🍬', price: 4.28, kind: 'telegram-gift', weight: 2, slot: 10 },
+  { id: 'snake-box', name: 'Snake Box', em: '📦', price: 4.39, kind: 'telegram-gift', weight: 2, slot: 11 },
+  { id: 'mirage-lamp', name: 'Mirage Lamp', em: '🏜️', price: 4.4, kind: 'telegram-gift', weight: 2, slot: 12 },
+  { id: 'ice-cream', name: 'Ice Cream', em: '🍦', price: 4.47, kind: 'telegram-gift', weight: 2, slot: 13 },
+  { id: 'happy-brownie', name: 'Happy Brownie', em: '🍫', price: 4.52, kind: 'telegram-gift', weight: 2, slot: 14 }
+];
+function pickWheelPrize() {
+  const total = WHEEL_PRIZES.reduce((n, p) => n + p.weight, 0);
+  let r = crypto.randomInt(total);
+  const p = WHEEL_PRIZES.find(x => (r -= x.weight) < 0);
+  const { weight, ...prize } = p;
+  return prize;
+}
 const CP_TOKEN = process.env.CRYPTOPAY_TOKEN, CP_API = process.env.CRYPTOPAY_API || 'https://pay.crypt.bot/api'; // тест: https://testnet-pay.crypt.bot/api
 const cp = (m, q) => fetch(`${CP_API}/${m}?` + new URLSearchParams(q || {}), { headers: { 'Crypto-Pay-API-Token': CP_TOKEN } }).then(r => r.json());
 const fs = require('fs'), path = require('path');
@@ -50,7 +75,7 @@ const webServe = require('./web').create({
   /* в страницу подставляется скрипт Telegram, а при настроенных платежах ещё и адрес этого же сервера вместо демо-режима */
   indexTransform: html => {
     html = html.replace('<head>', '<head><script src="https://telegram.org/js/telegram-web-app.js"></script>');
-    if (CP_TOKEN || TON_ADDR || TRON_ADDR) html = html.replace("var CH_ENDPOINT='';", 'var CH_ENDPOINT=location.origin;');
+    html = html.replace("var CH_ENDPOINT='';", 'var CH_ENDPOINT=location.origin;');
     return html;
   },
 });
@@ -78,12 +103,13 @@ setInterval(flush, 2000);
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { flush(); try { db.close(); } catch (e) {} process.exit(0); });
 const PAYOUT_MIN = Number(process.env.PAYOUT_MIN || 1), PAYOUT_MAX = Number(process.env.PAYOUT_MAX || 100), PAYOUT_DAY_MAX = Number(process.env.PAYOUT_DAY_MAX || 300);
 const led = uid => { let l = ledger.get(uid); if (!l) ledger.set(uid, l = { dep: 0, paid: 0, day: { d: '', sum: 0 } }); return l; };
-const credit = i => { touch(); if (i.uid && !i.credited) { i.credited = true; led(i.uid).dep += i.gram; /* TODO: записать в БД */ } };
+const credit = i => { touch(); if (i.uid && !i.credited) { i.credited = true; led(i.uid).dep += i.gram; db.creditBalance(i.uid, i.gram, 'deposit:' + i.id); } };
 const get = (u, h) => fetch(u, { headers: h || {} }).then(r => r.json());
 const tcH = process.env.TONCENTER_KEY ? { 'X-API-Key': process.env.TONCENTER_KEY } : {};
 
 async function create(id, coin, gram) {
   if (!NEED[coin] || !(gram >= (coin === 'ton' ? 5 : 1) && gram <= 5000)) return null;
+  if (coin === 'ton' && !TON_ADDR) return null;
   if (coin.startsWith('cb_')) {
     if (!CP_TOKEN) return null;
     const asset = coin === 'cb_ton' ? 'TON' : 'USDT', amount = asset === 'TON' ? gram : Math.ceil(gram * GRAM_USD * 100) / 100;
@@ -180,8 +206,10 @@ async function apiAuth(req, send) {
   if (!process.env.BOT_TOKEN) return send(503, { error: 'no_bot_token' });
   const u = tgVerify(b.initData, API_MAX_AGE); if (!u) return send(401, { error: 'bad initData' });
   db.touchUser({ ...u, first_name: String(u.first_name || '').slice(0, 64), last_name: String(u.last_name || '').slice(0, 64), username: String(u.username || '').slice(0, 64), photo_url: tgPhoto(u) });
-  const sv = db.getSave(u.id), rev = Number.isInteger(b.rev) ? b.rev : -1;
-  send(200, { ok: true, user: publicUser(u), save: !sv ? null : sv.rev === rev ? { rev: sv.rev, same: true } : { rev: sv.rev, data: JSON.parse(sv.data) } });
+  const sv = db.getSave(u.id), rev = Number.isInteger(b.rev) ? b.rev : -1, balance = db.getBalance(u.id);
+  let savedData = sv ? JSON.parse(sv.data) : null;
+  if (savedData) savedData.bal = balance;
+  send(200, { ok: true, user: publicUser(u), balance, save: !sv ? null : sv.rev === rev ? { rev: sv.rev, same: true } : { rev: sv.rev, data: savedData } });
 }
 async function apiSave(req, send) {
   const b = JSON.parse(await readBody(req, 2.5e6));
@@ -192,7 +220,8 @@ async function apiSave(req, send) {
   if (Date.now() - (lastSave.get(u.id) || 0) < 300) return send(429, { error: 'slow down' });
   lastSave.set(u.id, Date.now()); if (lastSave.size > 5e4) lastSave.clear();
   db.touchUser({ ...u, first_name: String(u.first_name || '').slice(0, 64), last_name: String(u.last_name || '').slice(0, 64), username: String(u.username || '').slice(0, 64), photo_url: tgPhoto(u) });
-  const r = db.putSave(u.id, rev, d);
+  const safeData = { ...d, bal: db.getBalance(u.id) };
+  const r = db.putSave(u.id, rev, safeData);
   if (r.ok) return send(200, { ok: true, rev: r.rev });
   send(409, { ok: false, conflict: true, save: r.current ? { rev: r.current.rev, data: JSON.parse(r.current.data) } : null });
 }
@@ -206,7 +235,7 @@ function siteOrigin(req) {
 }
 
 http.createServer((req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Telegram-Init-Data');
   if (req.method === 'OPTIONS') return res.end();
   const send = (c, o) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
   const path0 = req.url.split('?')[0];
@@ -222,8 +251,8 @@ http.createServer((req, res) => {
     let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); });
     req.on('end', async () => {
       try {
-        const { id, coin, gram, initData } = JSON.parse(b), u = user(initData, false, 7 * 86400); if (!u) return send(401, { error: 'bad initData' });
-        if (inv.has(id)) { const o = inv.get(id); return send(200, o); }
+        const { id, coin, gram, initData } = JSON.parse(b), u = user(initData, true, 7 * 86400); if (!u || !u.id) return send(401, { error: 'bad initData' });
+        if (inv.has(id)) { const o = inv.get(id); return send(o.uid === u.id ? 200 : 403, o.uid === u.id ? o : { error: 'forbidden' }); }
         const o = await create(String(id).slice(0, 40), coin, Number(gram)); if (!o) return send(400, { error: 'bad params' });
         o.uid = u.id; inv.set(o.id, o); touch(); send(200, o);
       } catch (e) { send(400, { error: 'bad request' }); }
@@ -254,11 +283,32 @@ http.createServer((req, res) => {
         touch(); send(200, o);
       } catch (e) { send(400, { error: 'bad request' }); }
     });
+  } else if (req.method === 'POST' && (path0 === '/wheel/status' || path0 === '/wheel/spin')) {
+    let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const body = JSON.parse(b), u = user(body.initData, true);
+        if (!u || !u.id) return send(401, { error: 'bad initData' });
+        const now = Date.now(), current = db.getWheel(u.id);
+        if (path0 === '/wheel/status') {
+          const nextSpinAt = current ? current.lastSpin + WHEEL_COOLDOWN : 0;
+          return send(200, { ok: true, available: !current || now >= nextSpinAt, nextSpinAt, lastSpinId: current && current.spinId, lastPrize: current && current.prize });
+        }
+        const prize = pickWheelPrize(), spinId = crypto.randomBytes(16).toString('hex');
+        const result = db.claimWheel(u.id, now, WHEEL_COOLDOWN, spinId, prize);
+        if (!result.ok) return send(429, { error: 'cooldown', nextSpinAt: result.nextSpinAt });
+        send(200, { ok: true, spinId: result.spinId, nextSpinAt: result.nextSpinAt, slot: prize.slot, prize, delivery: 'inventory' });
+      } catch (e) { send(400, { error: 'bad request' }); }
+    });
   } else if (req.method === 'POST' && req.url === '/me') {
     let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); });
-    req.on('end', () => { try { const u = user(JSON.parse(b).initData, true); if (!u || !u.id) return send(401, { error: 'bad initData' }); const l = led(u.id); send(200, { available: Math.max(0, Math.round((l.dep - l.paid) * 100) / 100), min: PAYOUT_MIN, max: PAYOUT_MAX }); } catch (e) { send(400, { error: 'bad request' }); } });
+    req.on('end', () => { try { const u = user(JSON.parse(b).initData, true); if (!u || !u.id) return send(401, { error: 'bad initData' }); const l = led(u.id); send(200, { balance: db.getBalance(u.id), available: Math.max(0, Math.round((l.dep - l.paid) * 100) / 100), min: PAYOUT_MIN, max: PAYOUT_MAX }); } catch (e) { send(400, { error: 'bad request' }); } });
   } else if (req.method === 'GET' && req.url.startsWith('/deposit/')) {
-    const o = inv.get(decodeURIComponent(req.url.split('/').pop())); o ? send(200, { state: o.state, conf: o.conf, need: o.need }) : send(404, { error: 'not found' });
+    const u = user(req.headers['x-telegram-init-data'], true);
+    if (!u || !u.id) return send(401, { error: 'bad initData' });
+    const o = inv.get(decodeURIComponent(req.url.split('/').pop()));
+    if (!o || o.uid !== u.id) return send(404, { error: 'not found' });
+    send(200, { state: o.state, conf: o.conf, need: o.need, balance: o.state === 'done' ? db.getBalance(u.id) : undefined });
   } else if (req.method === 'GET' && path0 === '/health') send(200, { ok: true });
   else if (req.method === 'GET' || req.method === 'HEAD') webServe(req, res);
   else send(404, { error: 'not found' });

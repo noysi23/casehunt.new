@@ -2747,14 +2747,14 @@ function payTotal(){
   return fmt(Math.ceil(a*R.rub),0)+' ₽';
 }
 function setModal(h){if(modal.classList.contains('on')&&modal.firstChild)modal.firstChild.innerHTML=h;else openModal(h)}
-var DEMO='<div class="demo">Демо-режим: реальная оплата не подключена, баланс начисляется условно.</div>';
+var DEMO='<div class="note">Пополнение доступно в TON от 5 TON. Баланс зачисляется только после подтверждения транзакции сервером.</div>';
 function payModal(){
   var h='';
   if(PAY.step==='method'){
     h=methodHTML();
   }else if(PAY.step==='amount'){
     var m=METHODS.filter(function(x){return x.id===PAY.m})[0];
-    h='<h3>'+m.name+'</h3><p>Сколько '+currencyName()+' нужно зачислить</p>'+(PAY.m==='chain'&&(CH_ENDPOINT||CH_ADDR)?'':DEMO)+
+    h='<h3>'+m.name+'</h3><p>Сколько '+currencyName()+' нужно зачислить</p>'+(PAY.m==='chain'&&CH_ENDPOINT?'':DEMO)+
       '<div class="amts">'+(S.currency==='rub'?[100,500,1000,2500,5000,10000].map(function(r){return r/R.rub}):(PAY.m==='chain'?[5,10,25,50,100]:[1,5,10,25,50,100])).map(function(a){return '<button data-a="pamt" data-v="'+a+'" class="'+(PAY.amt===a?'on':'')+'">'+fp(a)+' '+gs(16)+'</button>'}).join('')+'</div>'+
       '<label class="fl" style="margin-bottom:10px;height:46px"><span>Своя сумма</span><input id="pa" inputmode="decimal" placeholder="0" value="'+fp(PAY.amt||0)+'" style="text-align:right;font-weight:700"></label>'+
       (PAY.m==='chain'?'<div class="seg" style="grid-template-columns:repeat('+chCoins().length+',1fr);margin-bottom:10px">'+chCoins().map(function(c){return '<button data-a="pcoin" data-v="'+c.id+'" class="'+((PAY.coin||'ton')===c.id?'on':'')+'">'+c.n+'<br><small>'+c.net+'</small></button>'}).join('')+'</div>':'')+
@@ -2791,23 +2791,11 @@ function balModal(keep){if(keep){modal.innerHTML='<div class="mbox noanim">'+bal
 function topup(){PAY.step='method';PAY.m=null;PAY.tok++;if(chLive()){PAY.step='chain';PAY.m='chain'}payModal()}
 
 /* ---------- crypto deposit (on-chain): адрес + memo, статусы, зачисление ---------- */
-var CH_ENDPOINT='';  /* адрес сервера pay-server.js, например https://pay.example.com. Пусто = демо */
+var CH_ENDPOINT=location.origin;  /* платежи проверяются только сервером этого сайта */
 var CH_COINS=[{id:'ton',n:'TON',net:'TON',need:1,memo:1},{id:'usdt_ton',n:'USDT',net:'TON',need:1,memo:0},{id:'usdt_trc',n:'USDT',net:'TRC-20',need:19,memo:0}];
 var CH_CB=[{id:'cb_usdt',n:'USDT',net:'Crypto Bot',need:1,memo:0},{id:'cb_ton',n:'TON',net:'Crypto Bot',need:1,memo:0}];
-var CH_ADDR='UQAyxXaW77W5aURbb9IRirBGM94ig9WziKYbBX1uJoXMZ-KD'; /* публичный адрес для приёма TON; без сервера принимаем только TON и проверяем перевод через toncenter прямо в браузере */
 var CH={}, chLast=0;
-function chCoins(){return CH_ENDPOINT?CH_COINS:CH_COINS.filter(function(c){return c.id==='ton'})}
-function chPollTon(h){
-  var id=h.id;
-  fetch('https://toncenter.com/api/v2/getTransactions?address='+encodeURIComponent(CH_ADDR)+'&limit=30').then(function(r){return r.json()}).then(function(d){
-    if(!S.ch||S.ch.id!==id||S.ch.st==='done'||!d||!d.ok)return;
-    var need=Math.floor(S.ch.amt*1e9*0.999);
-    (d.result||[]).some(function(t){var m=t.in_msg;if(!m||!m.source)return false;var hash=t.transaction_id&&t.transaction_id.hash;
-      if(!hash||(S.chTx||[]).indexOf(hash)>-1)return false;
-      if(String(m.message||'').trim()===S.ch.memo&&Number(m.value)>=need&&t.utime*1000>=S.ch.t0-6e4){S.chTx=(S.chTx||[]).concat(hash).slice(-50);S.ch.conf=S.ch.need;chDone();return true}
-      return false});
-  }).catch(function(){});
-}
+function chCoins(){return CH_COINS.filter(function(c){return c.id==='ton'})}
 function chCoin(id){return CH_COINS.concat(CH_CB).filter(function(c){return c.id===id})[0]||CH_COINS[0]}
 function chAmt(g,c){return c.n==='TON'?g*R.ton:g*R.usd}
 function chNum(x,c){var d=c.n==='TON'?3:4;return (Math.ceil(x*Math.pow(10,d)-1e-9)/Math.pow(10,d)).toFixed(d).replace('.',',')}
@@ -2815,51 +2803,47 @@ function chFmt(x,c){return chNum(x,c)+' '+c.n}
 function chRnd(n){var a=new Uint32Array(1);(window.crypto||window.msCrypto).getRandomValues(a);return a[0]%n}
 function chLive(){return S.ch&&(S.ch.st==='wait'||S.ch.st==='conf')}
 function chStart(){
-  var c=PAY.m==='cb'?chCoin(PAY.asset==='TON'?'cb_ton':'cb_usdt'):chCoin(PAY.coin||'ton'),g=PAY.amt;if(!(g>=(c.id==='ton'?5:1)))return;
+  var c=chCoin('ton'),g=Number(PAY.amt);if(!(g>=5)){toast('Минимальное пополнение — 5 TON');return}
   var id='c'+Date.now().toString(36)+chRnd(1e6).toString(36);
-  S.ch={id:id,coin:c.id,g:g,amt:chAmt(g,c),memo:String(10000000+chRnd(89999999)),addr:'',t0:Date.now(),exp:Date.now()+9e5,st:'wait',conf:0,need:c.need,demo:!(CH_ENDPOINT||CH_ADDR)};
-  if(!CH_ENDPOINT&&CH_ADDR&&c.net!=='Crypto Bot'){S.ch.addr=CH_ADDR;S.ch.coin='ton';S.ch.amt=chAmt(g,chCoin('ton'))}
+  S.ch={id:id,coin:'ton',g:g,amt:chAmt(g,c),memo:'',addr:'',t0:Date.now(),exp:Date.now()+9e5,st:'wait',conf:0,need:1,demo:false};
   PAY.step='chain';save();payModal();
-  if(CH_ENDPOINT){
-    fetch(CH_ENDPOINT.replace(/\/$/,'')+'/deposit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,coin:c.id,gram:g,initData:(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)||''})})
-    .then(function(r){return r.json()}).then(function(d){
+  fetch(CH_ENDPOINT.replace(/\/$/,'')+'/deposit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,coin:'ton',gram:g,initData:(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)||''})})
+    .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'Сервер не принял счёт');return d})})
+    .then(function(d){
       if(!S.ch||S.ch.id!==id)return;
-      if(!d||!(d.addr||d.url))throw 0;
-      if(d.url)S.ch.url=String(d.url);S.ch.addr=String(d.addr||'');if(d.memo)S.ch.memo=String(d.memo);if(d.amount)S.ch.amt=+d.amount;if(d.expires)S.ch.exp=+d.expires;save();if(PAY.step==='chain')payModal();
-    }).catch(function(){if(S.ch&&S.ch.id===id){S.ch.st='fail';save();if(PAY.step==='chain')payModal()}});
-  }
+      if(!d||!d.addr)throw new Error('Сервер не выдал адрес для оплаты');
+      S.ch.addr=String(d.addr);if(d.memo)S.ch.memo=String(d.memo);if(d.amount)S.ch.amt=+d.amount;if(d.expires)S.ch.exp=+d.expires;
+      save();if(PAY.step==='chain')payModal();
+    }).catch(function(e){if(S.ch&&S.ch.id===id){S.ch.st='fail';S.ch.error=e.message;save();if(PAY.step==='chain'&&modal.classList.contains('on'))payModal()}});
 }
-function chDone(){
-  var h=S.ch;if(!h||h.st==='done')return;
-  var c=chCoin(h.coin);h.st='done';
-  S.bal=Math.round((S.bal+h.g)*100)/100;
+function chDone(serverBalance,invoiceId){
+  var h=S.ch;if(!h||h.st==='done'||h.id!==invoiceId||!Number.isFinite(Number(serverBalance)))return;
+  var coin=chCoin(h.coin);h.st='done';S.bal=Math.max(0,Number(serverBalance));
   var pid=Date.now()*1000+chRnd(1000);
-  S.pay.unshift({id:pid,t:Date.now(),m:'chain',amt:h.g,paid:chFmt(h.amt,c)+' · '+c.net});S.pay=S.pay.slice(0,30);
-  LOG('money','Пополнение +'+fp(h.g)+' '+currencyName()+' · крипто '+chFmt(h.amt,c)+' '+c.net+(h.demo?' (демо)':''));
-  PAY.m='chain';PAY.amt=h.g;PAY.won=null;PAY.got=awardBonuses(pid);save();
-  if(modal.classList.contains('on')){PAY.step='done';payModal()}else toast('Зачислено '+fp(h.g)+' '+currencyName()+' (крипто)');
+  S.pay.unshift({id:pid,t:Date.now(),m:'chain',amt:h.g,paid:chFmt(h.amt,coin)+' · '+coin.net});S.pay=S.pay.slice(0,30);
+  LOG('money','Подтверждено сервером: пополнение +'+fp(h.g)+' '+currencyName()+' · '+chFmt(h.amt,coin)+' '+coin.net);
+  PAY.m='chain';PAY.amt=h.g;PAY.won=null;PAY.got=null;save();
+  if(modal.classList.contains('on')){PAY.step='done';payModal()}else toast('Зачислено '+fp(h.g)+' '+currencyName()+' (TON)');
   render();
 }
 function chTick(){
   try{
-    var h=S.ch;if(!h)return;
+    var h=S.ch;if(!h||h.st==='done'||h.st==='fail'||h.st==='exp')return;
     var left=h.exp-Date.now(),t=document.getElementById('chT');
     if(h.st==='wait'&&left<=0){h.st='exp';save();if(PAY.step==='chain'&&modal.classList.contains('on'))payModal();return}
-    if(t&&h.st==='wait'){var s=Math.max(0,Math.floor(left/1e3));t.textContent=Math.floor(s/60)+':'+('0'+s%60).slice(-2)}
-    if(h.demo){
-      if(h.st==='conf'){h.conf=Math.min(h.need,h.conf+Math.max(1,Math.ceil(h.need/4)));save();if(h.conf>=h.need)chDone();else if(PAY.step==='chain'&&modal.classList.contains('on'))payModal()}
-      return;
-    }
-    if(h.st==='wait'&&h.addr&&!CH_ENDPOINT&&Date.now()-chLast>6000){chLast=Date.now();chPollTon(h);return}
-    if((h.st==='wait'||h.st==='conf')&&(h.addr||h.url)&&CH_ENDPOINT&&Date.now()-chLast>5000){
+    if(t&&h.st==='wait'){var sec=Math.max(0,Math.floor(left/1e3));t.textContent=Math.floor(sec/60)+':'+('0'+sec%60).slice(-2)}
+    if((h.st==='wait'||h.st==='conf')&&h.addr&&CH_ENDPOINT&&Date.now()-chLast>5000){
       chLast=Date.now();var id=h.id;
-      fetch(CH_ENDPOINT.replace(/\/$/,'')+'/deposit/'+encodeURIComponent(id)).then(function(r){return r.json()}).then(function(d){
-        if(!S.ch||S.ch.id!==id||!d)return;
-        if(d.state==='conf'&&S.ch.st==='wait'){S.ch.st='conf';S.ch.conf=d.conf||0;S.ch.need=d.need||S.ch.need;save();if(PAY.step==='chain'&&modal.classList.contains('on'))payModal()}
-        else if(d.state==='conf'){S.ch.conf=d.conf||S.ch.conf;if(PAY.step==='chain'&&modal.classList.contains('on'))payModal()}
-        else if(d.state==='done')chDone();
-        else if(d.state==='exp'&&S.ch.st==='wait'){S.ch.st='exp';save();if(PAY.step==='chain'&&modal.classList.contains('on'))payModal()}
-      }).catch(function(){});
+      fetch(CH_ENDPOINT.replace(/\/$/,'')+'/deposit/'+encodeURIComponent(id),{headers:{'X-Telegram-Init-Data':(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)||''}})
+        .then(function(r){return r.json().then(function(d){return {status:r.status,data:d}})})
+        .then(function(x){
+          var d=x.data;if(!S.ch||S.ch.id!==id||!d)return;
+          if(x.status!==200){if(x.status===401){S.ch.st='fail';S.ch.error='Сессия Telegram недействительна';save()}return}
+          if(d.state==='conf'&&S.ch.st==='wait'){S.ch.st='conf';S.ch.conf=d.conf||0;S.ch.need=d.need||S.ch.need;save();if(PAY.step==='chain'&&modal.classList.contains('on'))payModal()}
+          else if(d.state==='conf'){S.ch.conf=d.conf||S.ch.conf;if(PAY.step==='chain'&&modal.classList.contains('on'))payModal()}
+          else if(d.state==='done')chDone(d.balance,id);
+          else if(d.state==='exp'&&S.ch.st==='wait'){S.ch.st='exp';save();if(PAY.step==='chain'&&modal.classList.contains('on'))payModal()}
+        }).catch(function(){});
     }
   }catch(e){}
 }
@@ -2988,8 +2972,8 @@ function poGo(){
 }
 
 /* ---------- top-up window + bonuses ---------- */
-var PTABS=[['rub','Рубли','от 100 ₽',['sbp']],['crypto','Криптовалюта','от 1 Gram',['chain','ton','cb']],['tg','Telegram','от 50 ★',['stars']]];
-var PMIN={chain:'от 1 Gram',sbp:'от 100 ₽',ton:'от 1 TON',cb:'от 1 USDT',stars:'от 50 ★'};
+var PTABS=[['crypto','TON','от 5 TON',['chain']]];
+var PMIN={chain:'от 5 TON',sbp:'—',ton:'—',cb:'—',stars:'—'};
 var PCOL={chain:'linear-gradient(135deg,#7c5cff,#3b82f6)',sbp:'linear-gradient(135deg,#4b6bff,#8a4bff)',ton:'linear-gradient(135deg,#2aa0ff,#1565d8)',cb:'linear-gradient(135deg,#34c0a0,#1b8f78)',stars:'linear-gradient(135deg,#ffcf3a,#ff9f0a)'};
 /* Бонус за пополнение: [минимальный разовый платёж, цена подарка] в Gram. Раз в день (сброс 00:00 МСК), один платёж — один подарок. */
 var BON=[[1.15,1.26],[5,5.5],[12,13],[30,33],[80,88]];
@@ -6381,7 +6365,7 @@ document.addEventListener('click',function(e){
    case 'pback':PAY.step='method';payModal();break;
    case 'pamt':PAY.amt=parseFloat(v);payModal();break;
    case 'passet':PAY.asset=v;payModal();break;
-   case 'ppay':if(PAY.m==='chain')chStart();else if(PAY.m==='ton'&&(CH_ENDPOINT||CH_ADDR)){PAY.m='chain';PAY.coin='ton';chStart()}else if(PAY.m==='cb'&&CH_ENDPOINT)chStart();else startPay();break;
+   case 'ppay':if(PAY.m==='chain')chStart();else if(PAY.m==='ton'&&CH_ENDPOINT){PAY.m='chain';PAY.coin='ton';chStart()}else if(PAY.m==='cb'&&CH_ENDPOINT)chStart();else startPay();break;
    case 'chpay':chPay();break;
    case 'payout':if(CH_ENDPOINT)poOpen();break;
    case 'poasset':PO.asset=v;setModal(poHTML());break;

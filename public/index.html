@@ -2803,6 +2803,13 @@ function chNum(x,c){var d=c.n==='TON'?3:4;return (Math.ceil(x*Math.pow(10,d)-1e-
 function chFmt(x,c){return chNum(x,c)+' '+c.n}
 function chRnd(n){var a=new Uint32Array(1);(window.crypto||window.msCrypto).getRandomValues(a);return a[0]%n}
 function chLive(){return S.ch&&(S.ch.st==='wait'||S.ch.st==='conf')}
+/* отменённый или заменённый счёт с адресом запоминается: если перевод уже отправлен, он всё равно отобразится */
+function chDrop(){var h=S.ch;if(h&&h.addr&&h.st!=='done')S.chp=[h].concat(S.chp||[]).slice(0,5);S.ch=null}
+function chFail(e){
+  if(e==='bad initData')return 'Telegram не подтвердил вход. Закройте игру и откройте её заново через кнопку бота.';
+  if(e==='no_bot_token'||e==='no_ton_address')return 'Пополнение временно не настроено. Напишите в поддержку.';
+  return 'Сервер оплаты недоступен. Попробуйте позже.';
+}
 function chStart(){
   var c=chCoin('ton'),g=Number(PAY.amt);if(!(g>=5)){toast('Минимальное пополнение — 5 TON');return}
   var id='c'+Date.now().toString(36)+chRnd(1e6).toString(36);
@@ -2817,35 +2824,47 @@ function chStart(){
       save();if(PAY.step==='chain')payModal();
     }).catch(function(e){if(S.ch&&S.ch.id===id){S.ch.st='fail';S.ch.error=e.message;save();if(PAY.step==='chain'&&modal.classList.contains('on'))payModal()}});
 }
-function chDone(serverBalance,invoiceId){
-  var h=S.ch;if(!h||h.st==='done'||h.id!==invoiceId||!Number.isFinite(Number(serverBalance)))return;
-  var coin=chCoin(h.coin);h.st='done';S.bal=Math.max(0,Number(serverBalance));
+function chDone(invoiceId){
+  var h=[S.ch].concat(S.chp||[]).filter(function(x){return x&&x.id===invoiceId})[0];if(!h||h.st==='done')return;
+  var cur=h===S.ch,coin=chCoin(h.coin);h.st='done';
+  /* прибавляем сумму счёта: замена баланса суммой пополнений стёрла бы выигрыши и вернула потраченное */
+  S.bal=Math.round((S.bal+h.g)*100)/100;
+  if(!cur)S.chp=S.chp.filter(function(x){return x!==h});
   var pid=Date.now()*1000+chRnd(1000);
   S.pay.unshift({id:pid,t:Date.now(),m:'chain',amt:h.g,paid:chFmt(h.amt,coin)+' · '+coin.net});S.pay=S.pay.slice(0,30);
   LOG('money','Подтверждено сервером: пополнение +'+fp(h.g)+' '+currencyName()+' · '+chFmt(h.amt,coin)+' '+coin.net);
   PAY.m='chain';PAY.amt=h.g;PAY.won=null;PAY.got=null;save();
-  if(modal.classList.contains('on')){PAY.step='done';payModal()}else toast('Зачислено '+fp(h.g)+' '+currencyName()+' (TON)');
+  if(cur&&modal.classList.contains('on')){PAY.step='done';payModal()}else toast('Зачислено '+fp(h.g)+' '+currencyName()+' (TON)');
   render();
+}
+function chShow(){if(PAY.step==='chain'&&modal.classList.contains('on'))payModal()}
+function chPoll(h){
+  var id=h.id;
+  fetch(CH_ENDPOINT.replace(/\/$/,'')+'/deposit/'+encodeURIComponent(id),{headers:{'X-Telegram-Init-Data':(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)||''}})
+    .then(function(r){return r.json().then(function(d){return {status:r.status,data:d}})})
+    .then(function(x){
+      var d=x.data,cur=S.ch&&S.ch.id===id;if(!d)return;
+      /* счёт уже мог быть оплачен, поэтому при просроченном входе не помечаем его неудачным, а проверим после перезахода */
+      if(x.status!==200)return;
+      if(d.state==='done')chDone(id);
+      else if(!cur)return;
+      else if(d.state==='conf'){S.ch.st='conf';S.ch.conf=d.conf||S.ch.conf;S.ch.need=d.need||S.ch.need;save();chShow()}
+      else if(d.state==='exp'&&S.ch.st==='wait'){S.ch.st='exp';save();chShow()}
+    }).catch(function(){});
 }
 function chTick(){
   try{
-    var h=S.ch;if(!h||h.st==='done'||h.st==='fail'||h.st==='exp')return;
-    var left=h.exp-Date.now(),t=document.getElementById('chT');
-    if(h.st==='wait'&&left<=0){h.st='exp';save();if(PAY.step==='chain'&&modal.classList.contains('on'))payModal();return}
-    if(t&&h.st==='wait'){var sec=Math.max(0,Math.floor(left/1e3));t.textContent=Math.floor(sec/60)+':'+('0'+sec%60).slice(-2)}
-    if((h.st==='wait'||h.st==='conf')&&h.addr&&CH_ENDPOINT&&Date.now()-chLast>5000){
-      chLast=Date.now();var id=h.id;
-      fetch(CH_ENDPOINT.replace(/\/$/,'')+'/deposit/'+encodeURIComponent(id),{headers:{'X-Telegram-Init-Data':(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)||''}})
-        .then(function(r){return r.json().then(function(d){return {status:r.status,data:d}})})
-        .then(function(x){
-          var d=x.data;if(!S.ch||S.ch.id!==id||!d)return;
-          if(x.status!==200){if(x.status===401){S.ch.st='fail';S.ch.error='Сессия Telegram недействительна';save()}return}
-          if(d.state==='conf'&&S.ch.st==='wait'){S.ch.st='conf';S.ch.conf=d.conf||0;S.ch.need=d.need||S.ch.need;save();if(PAY.step==='chain'&&modal.classList.contains('on'))payModal()}
-          else if(d.state==='conf'){S.ch.conf=d.conf||S.ch.conf;if(PAY.step==='chain'&&modal.classList.contains('on'))payModal()}
-          else if(d.state==='done')chDone(d.balance,id);
-          else if(d.state==='exp'&&S.ch.st==='wait'){S.ch.st='exp';save();if(PAY.step==='chain'&&modal.classList.contains('on'))payModal()}
-        }).catch(function(){});
+    var h=S.ch,t=document.getElementById('chT');
+    if(h&&h.st==='wait'){
+      var left=h.exp-Date.now();
+      if(left<=0){h.st='exp';save();chShow()}
+      else if(t){var sec=Math.floor(left/1e3);t.textContent=Math.floor(sec/60)+':'+('0'+sec%60).slice(-2)}
     }
+    if(!CH_ENDPOINT||Date.now()-chLast<=5000)return;
+    chLast=Date.now();
+    [h].concat(S.chp||[]).forEach(function(x){
+      if(x&&x.addr&&x.st!=='done'&&x.st!=='fail'&&Date.now()-x.exp<7*864e5)chPoll(x);
+    });
   }catch(e){}
 }
 setInterval(chTick,1000);
@@ -2916,7 +2935,7 @@ function chHTML(){
   var h=S.ch;if(!h)return '<h3>Счёта нет</h3><div class="mbtn"><button class="p" data-a="pback">Назад</button></div>';
   var c=chCoin(h.coin),amt=chNum(h.amt,c);
   if(h.st==='exp')return '<h3>Счёт истёк</h3><p>Время на оплату вышло. Если вы уже отправили перевод, он будет зачислен после проверки, напишите в поддержку с хешем транзакции.</p><div class="mbtn"><button class="p" data-a="chnew">Создать новый</button></div>';
-  if(h.st==='fail')return '<h3>Не удалось создать счёт</h3><p>Сервер оплаты недоступен. Попробуйте позже.</p><div class="mbtn"><button data-a="mc">Закрыть</button><button class="p" data-a="chnew">Повторить</button></div>';
+  if(h.st==='fail')return '<h3>Не удалось создать счёт</h3><p>'+chFail(h.error)+'</p><div class="mbtn"><button data-a="mc">Закрыть</button><button class="p" data-a="chnew">Повторить</button></div>';
   var left=Math.max(0,Math.floor((h.exp-Date.now())/1e3));
   var head='<h3>Перевод '+c.n+' · '+c.net+'</h3><p>Зачислим '+fp(h.g)+' '+currencyName()+'</p>';
   var body='';
@@ -6361,8 +6380,8 @@ document.addEventListener('click',function(e){
    case 'pogo':poGo();break;
    case 'pcoin':PAY.coin=v;payModal();break;
    case 'chcopy':{var hh=S.ch,cc=hh&&chCoin(hh.coin),tv=!hh?'':v==='amt'?chNum(hh.amt,cc):v==='addr'?hh.addr:hh.memo;(navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(tv):Promise.reject()).then(function(){toast('Скопировано')},function(){toast('Выделите и скопируйте вручную')});break}
-   case 'chcancel':S.ch=null;save();PAY.step='amount';payModal();break;
-   case 'chnew':S.ch=null;save();PAY.step='amount';PAY.m='chain';payModal();break;
+   case 'chcancel':chDrop();save();PAY.step='amount';payModal();break;
+   case 'chnew':chDrop();save();PAY.step='amount';PAY.m='chain';payModal();break;
    case 'pcancel':PAY.tok++;PAY.step='amount';payModal();break;
    case 'wallet':walletModal();break;
    case 'wdisc':LOG('money','Кошелёк отключён');if(S.wallet&&S.wallet.tc&&TC)try{TC.disconnect()}catch(e){}S.wallet=null;save();render();closeModal();toast('Кошелёк отключён');break;

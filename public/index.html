@@ -3027,17 +3027,7 @@ function awardBonuses(pid){
   LOG('money','Бонус за пополнение: подарок «'+c.name+'» на '+fp(c.price)+' '+currencyName());
   return c;
 }
-function startPay(){
-  if(!(PAY.amt>=1))return;
-  PAY.step='wait';var tk=++PAY.tok;payModal();
-  setTimeout(function(){
-    if(tk!==PAY.tok)return;
-    S.bal=Math.round((S.bal+PAY.amt)*100)/100;
-    var pid=Date.now()*1000+Math.floor(Math.random()*1000);S.pay.unshift({id:pid,t:Date.now(),m:PAY.m,amt:PAY.amt,paid:payTotal()});S.pay=S.pay.slice(0,30);
-    LOG('money','Пополнение +'+fp(PAY.amt)+' '+currencyName()+' · '+mname(PAY.m)+' · '+payTotal()+' (демо)');
-    PAY.won=null;PAY.got=awardBonuses(pid);save();PAY.step='done';payModal();render();
-  },2200);
-}
+function startPay(){toast('Этот способ оплаты пока не подключён. Используйте пополнение TON от 5 TON.')}
 function short(a){return a.slice(0,4)+'…'+a.slice(-4)}
 function walletModal(){
   if(!S.wallet){setModal('<h3>Подключение кошелька</h3><p>Загружаем TON Connect…</p><div class="spin"></div>');tcLoad(function(tc){if(tc){closeModal();tc.openModal()}else walletDemo()});return}
@@ -3050,13 +3040,11 @@ function walletView(){
   }
 }
 function walletDemo(){
-  setModal('<h3>Подключить кошелёк</h3><p>'+(TC_ERR||'TON Connect недоступен')+'. Можно указать адрес вручную: он нужен для вывода и привязки. Платить это не мешает, перевод идёт с любого кошелька по адресу и memo.</p>'+
-    '<label class="fl" style="margin-bottom:10px;height:46px"><span>Адрес</span><input id="wadr" placeholder="UQ… или EQ…" autocomplete="off" style="text-align:right"></label>'+
-    '<div class="mbtn"><button data-a="mc">Закрыть</button><button class="p" data-a="wman">Сохранить</button></div>');
+  setModal('<h3>TON Connect недоступен</h3><p>'+(TC_ERR||'Не удалось загрузить TON Connect')+'. Ручной ввод адреса не считается подключением кошелька. Откройте мини-приложение в Telegram и попробуйте снова.</p><div class="mbtn"><button class="p" data-a="mc">Понятно</button></div>');
 }
 function payHistory(){
   var L=S.pay.length?S.pay.map(function(p,idx){return '<div class="hist"><div class="t" style="background:var(--surface2)">'+ic(METHODS.filter(function(x){return x.id===p.m})[0].ic,20)+'</div><div><b>'+mname(p.m)+'</b><small>'+new Date(p.t).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+p.paid+'</small></div><span class="w">+'+fp(p.amt)+'</span>'+(p.id?'<button class="pp-bb wait" style="height:30px;border-radius:15px;font-size:11px;padding:0 10px;margin-left:8px" data-a="prefund" data-v="'+idx+'">Вернуть</button>':'')+'</div>'}).join(''):'<p class="note" style="padding:14px 0;margin:0">Платежей пока нет</p>';
-  openModal('<h3>История платежей</h3><p>Демонстрационные зачисления</p>'+L+'<div class="mbtn"><button data-a="mc">Закрыть</button></div>');
+  openModal('<h3>История платежей</h3><p>Здесь отображаются подтверждённые операции</p>'+L+'<div class="mbtn"><button data-a="mc">Закрыть</button></div>');
 }
 
 

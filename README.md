@@ -27,7 +27,7 @@ Dockerfile  запуск на любом хостинге
 2. Создайте приватный репозиторий на GitHub (github.com → New repository → Private) и загрузите в него **содержимое папки** `casehunt`: на странице репозитория **Add file → Upload files**, перетащите всё, нажмите Commit. Каждый файл меньше 25 МБ, лимит GitHub не мешает. Скрытые файлы (`.gitignore`, `.dockerignore`, `.env.example`) можно не переносить.
    Если есть терминал, можно без GitHub: `npm i -g @railway/cli`, затем `railway login`, `railway init`, `railway up` в этой папке.
 3. На railway.app: **New Project → Deploy from GitHub repo**, выберите репозиторий. Railway сам найдёт `Dockerfile`.
-4. **Variables** (вкладка сервиса): добавьте `BOT_TOKEN` и `ADMIN_KEY` (любая длинная случайная строка, нужна для просмотра статистики).
+4. **Variables** (вкладка сервиса): добавьте `BOT_TOKEN`, `TON_ADDR` (ваш TON-кошелёк, без него пополнение не работает) и `ADMIN_KEY` (любая длинная случайная строка, нужна для просмотра статистики).
 5. **Volumes → Add Volume**, Mount path `/data`. Без этого база и история платежей стираются при каждом обновлении сервиса.
 6. **Settings → Networking → Generate Domain** (порт Railway подставит сам). Откройте `https://ваш-домен/health`, должно быть `{"ok":true}`.
 

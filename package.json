@@ -4,6 +4,6 @@
   "private": true,
   "description": "CaseHunt: сайт, вход через Telegram, база игроков (SQLite) и крипто-платежи",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
+  "scripts": { "start": "node server.js", "test": "node --test test/*.test.js" },
   "engines": { "node": ">=22.13" }
 }

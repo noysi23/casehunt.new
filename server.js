@@ -36,6 +36,9 @@ const TON_ADDR = process.env.TON_ADDR, TRON_ADDR = process.env.TRON_ADDR, PORT =
 const GRAM_USD = Number(process.env.GRAM_USD || 1.07);
 const USDT_TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
 const USDT_TON = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
+/* перевод TON опознаётся по уникальному комментарию, поэтому опоздавшую оплату тоже можно безопасно зачислить */
+const LATE_MS = 7 * 86400e3;
+const botToken = () => (process.env.BOT_TOKEN || '').trim();
 const TTL = 15 * 60e3, NEED = { ton: 1, usdt_ton: 1, usdt_trc: 19, cb_usdt: 1, cb_ton: 1 };
 const WHEEL_COOLDOWN = 48 * 60 * 60 * 1000;
 const WHEEL_PRIZES = [
@@ -65,7 +68,12 @@ function pickWheelPrize() {
 const CP_TOKEN = process.env.CRYPTOPAY_TOKEN, CP_API = process.env.CRYPTOPAY_API || 'https://pay.crypt.bot/api'; // тест: https://testnet-pay.crypt.bot/api
 const cp = (m, q) => fetch(`${CP_API}/${m}?` + new URLSearchParams(q || {}), { headers: { 'Crypto-Pay-API-Token': CP_TOKEN } }).then(r => r.json());
 const fs = require('fs'), path = require('path');
-const DATA_DIR = process.env.DATA_DIR || __dirname, STATE = path.join(DATA_DIR, 'state.json');
+const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || __dirname, STATE = path.join(DATA_DIR, 'state.json');
+/* на Railway данные переживают деплой, только если DATA_DIR лежит внутри подключённого Volume; вне Railway неизвестно (null) */
+const VOLUME = process.env.RAILWAY_VOLUME_MOUNT_PATH;
+const PERSISTENT = !process.env.RAILWAY_ENVIRONMENT_ID ? null
+  : !!VOLUME && !path.relative(VOLUME, DATA_DIR).startsWith('..') && !path.isAbsolute(path.relative(VOLUME, DATA_DIR));
+if (PERSISTENT === false) console.error('ВНИМАНИЕ: DATA_DIR не на Railway Volume, база и платежи пропадут при следующем деплое');
 let db;
 try { db = require('./db').open(DATA_DIR); }
 catch (e) { console.error('База не открылась: нужен Node 22.13 или новее (node:sqlite) и доступная для записи папка DATA_DIR.', e.message); process.exit(1); }
@@ -87,7 +95,13 @@ try {
   (d.inv || []).forEach(o => inv.set(o.id, o)); (d.used || []).forEach(h => usedTx.add(h));
   (d.ledger || []).forEach(([k, v]) => ledger.set(k, v)); (d.payouts || []).forEach(o => payouts.set(o.id, o));
   console.log('state loaded:', inv.size, 'invoices');
-} catch (e) { console.log('state: empty start'); }
+} catch (e) {
+  if (e.code === 'ENOENT') console.log('state: empty start');
+  else { /* повреждённый файл не затираем: откладываем копию для восстановления */
+    console.error('state: файл не читается, сохраняю копию', e.message);
+    fs.copyFileSync(STATE, STATE + '.corrupt-' + Date.now());
+  }
+}
 let dirty = false;
 const touch = () => { dirty = true; };
 function flush() {
@@ -103,8 +117,18 @@ setInterval(flush, 2000);
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { flush(); try { db.close(); } catch (e) {} process.exit(0); });
 const PAYOUT_MIN = Number(process.env.PAYOUT_MIN || 1), PAYOUT_MAX = Number(process.env.PAYOUT_MAX || 100), PAYOUT_DAY_MAX = Number(process.env.PAYOUT_DAY_MAX || 300);
 const led = uid => { let l = ledger.get(uid); if (!l) ledger.set(uid, l = { dep: 0, paid: 0, day: { d: '', sum: 0 } }); return l; };
-const credit = i => { touch(); if (i.uid && !i.credited) { db.creditBalance(i.uid, i.gram, 'deposit:' + i.id); i.credited = true; led(i.uid).dep += i.gram; } };
-const get = (u, h) => fetch(u, { headers: h || {} }).then(r => r.json());
+const credit = i => {
+  touch();
+  if (i.uid && !i.credited) {
+    db.creditBalance(i.uid, i.gram, 'deposit:' + i.id); i.credited = true; led(i.uid).dep += i.gram; flush();
+    console.log('deposit credited', i.id, i.gram);
+  }
+};
+const get = async (u, h) => {
+  const r = await fetch(u, { headers: h || {}, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(new URL(u).host + ' HTTP ' + r.status);
+  return r.json();
+};
 const tcH = process.env.TONCENTER_KEY ? { 'X-API-Key': process.env.TONCENTER_KEY } : {};
 
 async function create(id, coin, gram) {
@@ -117,7 +141,8 @@ async function create(id, coin, gram) {
     if (!r.ok) return null;
     return { id, coin, gram, amount, url: r.result.bot_invoice_url, invoiceId: r.result.invoice_id, state: 'wait', conf: 0, need: 1, expires: Date.now() + TTL };
   }
-  const memo = String(10000000 + crypto.randomInt(89999999));
+  let memo;
+  do { memo = String(10000000 + crypto.randomInt(89999999)); } while ([...inv.values()].some(i => i.memo === memo));
   let amount = coin === 'ton' ? gram : gram * GRAM_USD;
   const dec = coin === 'ton' ? 3 : 2;
   amount = Math.ceil(amount * 10 ** dec) / 10 ** dec;
@@ -130,10 +155,19 @@ async function create(id, coin, gram) {
 }
 
 /* входящие переводы: нормализуем в { hash, amount, comment, conf } */
-async function incoming(coin) {
+async function incoming(coin, since) {
   if (coin === 'ton') {
-    const r = await get(`https://toncenter.com/api/v3/transactions?account=${TON_ADDR}&limit=50&sort=desc`, tcH);
-    return (r.transactions || []).filter(t => t.in_msg && t.in_msg.source && Number(t.in_msg.value) > 0).map(t => ({
+    /* читаем все операции с момента самого старого открытого счёта, а не только последние 50 */
+    const all = [];
+    for (let page = 0; page < 20; page++) {
+      const r = await get(`https://toncenter.com/api/v3/transactions?account=${encodeURIComponent(TON_ADDR)}&start_utime=${since}&limit=100&offset=${page * 100}&sort=desc`, tcH);
+      if (!Array.isArray(r.transactions)) throw new Error('toncenter: unexpected response');
+      all.push(...r.transactions);
+      if (r.transactions.length < 100) break;
+    }
+    /* bounced, а также прерванная транзакция с bounce = деньги вернулись отправителю, зачислять нельзя */
+    return all.filter(t => t.in_msg && t.in_msg.source && Number(t.in_msg.value) > 0 && !t.in_msg.bounced
+      && !(t.in_msg.bounce && t.description && t.description.aborted)).map(t => ({
       hash: t.hash, amount: Number(t.in_msg.value) / 1e9,
       comment: (t.in_msg.message_content && t.in_msg.message_content.decoded && t.in_msg.message_content.decoded.comment) || '', conf: 1 }));
   }
@@ -145,31 +179,39 @@ async function incoming(coin) {
   return (r.data || []).map(t => ({ hash: t.transaction_id, amount: Number(t.value) / 1e6, comment: '', conf: 19 }));
 }
 
+/* счёт ещё ждёт перевод: открытый, либо TON-счёт, просроченный не более LATE_MS назад */
+const payable = i => !i.invoiceId && (i.state === 'wait' || (i.coin === 'ton' && i.state === 'exp' && Date.now() - i.expires < LATE_MS));
+
 async function scan() {
   const cbs = [...inv.values()].filter(i => i.invoiceId && i.state === 'wait');
   if (cbs.length) try {
     const r = await cp('getInvoices', { invoice_ids: cbs.map(i => i.invoiceId).join(',') }), items = Array.isArray(r.result) ? r.result : (r.result && r.result.items) || [];
     for (const it of items) { const i = cbs.find(x => x.invoiceId === it.invoice_id); if (i && it.status === 'paid' && !usedTx.has('cb' + it.invoice_id)) { usedTx.add('cb' + it.invoice_id); i.state = 'done'; credit(i); } }
   } catch (e) {}
-  const live = [...inv.values()].filter(i => i.state === 'wait' && !i.invoiceId);
+  const live = [...inv.values()].filter(payable);
   for (const coin of Object.keys(NEED)) {
     const list = live.filter(i => i.coin === coin); if (!list.length) continue;
-    let tx; try { tx = await incoming(coin); } catch (e) { continue; }
+    const since = Math.floor((Math.min(...list.map(i => i.expires)) - TTL) / 1000) - 60;
+    let tx; try { tx = await incoming(coin, since); } catch (e) { console.error('scan', coin, e.message); continue; }
     for (const t of tx) {
       if (usedTx.has(t.hash)) continue;
-      const i = list.find(x => x.state === 'wait' && (coin === 'ton' ? t.comment === x.memo && t.amount >= x.amount - 0.0005 : Math.abs(t.amount - x.amount) < 0.00005));
+      const i = list.find(x => payable(x) && (coin === 'ton' ? t.comment === x.memo && t.amount >= x.amount - 0.0005 : Math.abs(t.amount - x.amount) < 0.00005));
       if (!i) continue;
       usedTx.add(t.hash); i.tx = t.hash; i.conf = t.conf; i.state = t.conf >= i.need ? 'done' : 'conf';
-      if (i.state === 'done') credit(i); // TODO: записать в БД (hash уникален)
+      if (i.state === 'done') credit(i);
     }
   }
   for (const i of inv.values()) if (i.state === 'wait' && Date.now() > i.expires) i.state = 'exp';
 }
-setInterval(() => { scan().then(touch, e => console.error('scan', e && e.message)); }, 8000);
+let scanning = false;
+setInterval(() => {
+  if (scanning) return; scanning = true;
+  scan().then(touch, e => console.error('scan', e && e.message)).finally(() => { scanning = false; });
+}, Number(process.env.SCAN_MS || 8000));
 
 /* проверка подписи initData Telegram WebApp (нужна BOT_TOKEN) и срока давности auth_date: перехваченная строка не работает вечно */
 function tgVerify(initData, maxAge) {
-  const token = process.env.BOT_TOKEN;
+  const token = botToken();
   if (!token || typeof initData !== 'string' || !initData || initData.length > 8192) return null;
   const p = new URLSearchParams(initData), h = p.get('hash');
   if (!h || !/^[0-9a-f]{64}$/i.test(h)) return null;
@@ -183,9 +225,24 @@ function tgVerify(initData, maxAge) {
   try { const u = JSON.parse(p.get('user')); return u && Number.isSafeInteger(u.id) && u.id > 0 ? u : null; } catch (e) { return null; }
 }
 function user(initData, strict, maxAge = 86400) {
-  if (!process.env.BOT_TOKEN) return strict ? null : { id: 0 };
+  if (!botToken()) return strict ? null : { id: 0 };
   return tgVerify(initData, maxAge);
 }
+
+/* проверяем токен у самого Telegram; в лог и /health попадает только результат, не токен */
+let botStatus = botToken() ? 'unchecked' : 'missing';
+async function checkBot() {
+  if (!botToken()) return;
+  try {
+    const r = await (await fetch(`https://api.telegram.org/bot${botToken()}/getMe`, { signal: AbortSignal.timeout(10000) })).json();
+    botStatus = r.ok ? 'ok' : r.error_code === 401 || r.error_code === 404 ? 'rejected' : 'unchecked';
+    if (r.ok) console.log('BOT_TOKEN принят Telegram, бот @' + r.result.username);
+    else console.error('BOT_TOKEN не принят Telegram, код', r.error_code);
+  } catch (e) { console.error('BOT_TOKEN: Telegram недоступен, проверка пропущена'); }
+}
+checkBot();
+if (!botToken()) console.error('Не задана BOT_TOKEN: вход и пополнение не работают');
+if (!TON_ADDR) console.error('Не задана TON_ADDR: пополнение TON не работает');
 
 /* ---------- игроки: вход из Telegram и сохранения в базе ---------- */
 const API_MAX_AGE = Number(process.env.AUTH_MAX_AGE || 7 * 86400);
@@ -200,6 +257,15 @@ const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(Str
 const tgName = u => ((u.first_name || '') + ' ' + (u.last_name || '')).trim() || u.username || ('Игрок ' + u.id);
 const tgPhoto = u => (typeof u.photo_url === 'string' && /^https:\/\/[^\s'"()<>]{5,480}$/.test(u.photo_url) ? u.photo_url : '');
 const publicUser = u => ({ id: u.id, name: tgName(u).slice(0, 64), photo: tgPhoto(u) });
+/* в сохранение, которое отдаётся клиенту: серверный баланс и отметка уже зачисленного счёта (чтобы не прибавить его второй раз) */
+function withWallet(data, uid) {
+  if (!data) return data;
+  data.bal = db.getBalance(uid);
+  const o = data.ch && inv.get(data.ch.id);
+  if (o && o.uid === uid && o.credited) data.ch.st = 'done';
+  if (Array.isArray(data.chp)) data.chp = data.chp.filter(h => { const x = h && inv.get(h.id); return !(x && x.uid === uid && x.credited); });
+  return data;
+}
 function touchVerifiedUser(u) {
   db.touchUser({
     ...u,
@@ -212,17 +278,16 @@ function touchVerifiedUser(u) {
 
 async function apiAuth(req, send) {
   const b = JSON.parse(await readBody(req, 1e4));
-  if (!process.env.BOT_TOKEN) return send(503, { error: 'no_bot_token' });
+  if (!botToken()) return send(503, { error: 'no_bot_token' });
   const u = tgVerify(b.initData, API_MAX_AGE); if (!u) return send(401, { error: 'bad initData' });
   touchVerifiedUser(u);
   const sv = db.getSave(u.id), rev = Number.isInteger(b.rev) ? b.rev : -1, balance = db.getBalance(u.id);
-  let savedData = sv ? JSON.parse(sv.data) : null;
-  if (savedData) savedData.bal = balance;
+  const savedData = sv ? withWallet(JSON.parse(sv.data), u.id) : null;
   send(200, { ok: true, user: publicUser(u), balance, save: !sv ? null : sv.rev === rev ? { rev: sv.rev, same: true } : { rev: sv.rev, data: savedData } });
 }
 async function apiSave(req, send) {
   const b = JSON.parse(await readBody(req, 2.5e6));
-  if (!process.env.BOT_TOKEN) return send(503, { error: 'no_bot_token' });
+  if (!botToken()) return send(503, { error: 'no_bot_token' });
   const u = tgVerify(b.initData, API_MAX_AGE); if (!u) return send(401, { error: 'bad initData' });
   const d = b.data, rev = b.rev;
   if (!d || typeof d !== 'object' || Array.isArray(d) || !Number.isInteger(rev) || rev < 0) return send(400, { error: 'bad params' });
@@ -232,8 +297,7 @@ async function apiSave(req, send) {
   const safeData = { ...d, bal: db.getBalance(u.id) };
   const r = db.putSave(u.id, rev, safeData);
   if (r.ok) return send(200, { ok: true, rev: r.rev });
-  const currentData = r.current ? JSON.parse(r.current.data) : null;
-  if (currentData) currentData.bal = db.getBalance(u.id);
+  const currentData = r.current ? withWallet(JSON.parse(r.current.data), u.id) : null;
   send(409, { ok: false, conflict: true, save: r.current ? { rev: r.current.rev, data: currentData } : null });
 }
 const apiFail = send => e => { console.error('api', e && e.message); send(e && e.message === 'too large' ? 413 : 400, { error: 'bad request' }); };
@@ -262,12 +326,17 @@ http.createServer((req, res) => {
     let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); });
     req.on('end', async () => {
       try {
-        const { id, coin, gram, initData } = JSON.parse(b), u = user(initData, true, 7 * 86400); if (!u || !u.id) return send(401, { error: 'bad initData' });
+        const { id, coin, gram, initData } = JSON.parse(b);
+        if (!botToken()) return send(503, { error: 'no_bot_token' });
+        const u = user(initData, true, 7 * 86400);
+        if (!u || !u.id) { console.error('deposit: initData отклонён,', initData ? 'подпись или срок не прошли проверку' : 'пустой (открыто не из Mini App)'); return send(401, { error: 'bad initData' }); }
+        if (typeof id !== 'string' || !id) return send(400, { error: 'bad params' });
+        if (coin === 'ton' && !TON_ADDR) return send(503, { error: 'no_ton_address' });
         touchVerifiedUser(u);
         if (inv.has(id)) { const o = inv.get(id); return send(o.uid === u.id ? 200 : 403, o.uid === u.id ? o : { error: 'forbidden' }); }
-        const o = await create(String(id).slice(0, 40), coin, Number(gram)); if (!o) return send(400, { error: 'bad params' });
-        o.uid = u.id; inv.set(o.id, o); touch(); send(200, o);
-      } catch (e) { send(400, { error: 'bad request' }); }
+        const o = await create(id.slice(0, 40), coin, Number(gram)); if (!o) return send(400, { error: 'bad params' });
+        o.uid = u.id; inv.set(o.id, o); touch(); flush(); send(200, o);   // счёт на диске до того, как игрок увидит адрес
+      } catch (e) { console.error('deposit', e && e.message); send(400, { error: 'bad request' }); }
     });
   } else if (req.method === 'POST' && req.url === '/payout') {
     let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); });
@@ -317,12 +386,12 @@ http.createServer((req, res) => {
     let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); });
     req.on('end', () => { try { const u = user(JSON.parse(b).initData, true); if (!u || !u.id) return send(401, { error: 'bad initData' }); const l = led(u.id); send(200, { balance: db.getBalance(u.id), available: Math.max(0, Math.round((l.dep - l.paid) * 100) / 100), min: PAYOUT_MIN, max: PAYOUT_MAX }); } catch (e) { send(400, { error: 'bad request' }); } });
   } else if (req.method === 'GET' && req.url.startsWith('/deposit/')) {
-    const u = user(req.headers['x-telegram-init-data'], true);
+    const u = user(req.headers['x-telegram-init-data'], true, 7 * 86400);   // тот же срок, что и при создании счёта
     if (!u || !u.id) return send(401, { error: 'bad initData' });
     const o = inv.get(decodeURIComponent(req.url.split('/').pop()));
     if (!o || o.uid !== u.id) return send(404, { error: 'not found' });
     send(200, { state: o.state, conf: o.conf, need: o.need, balance: o.state === 'done' ? db.getBalance(u.id) : undefined });
-  } else if (req.method === 'GET' && path0 === '/health') send(200, { ok: true });
+  } else if (req.method === 'GET' && path0 === '/health') send(200, { ok: true, payments: { botToken: botStatus, tonAddress: !!TON_ADDR }, storage: { persistent: PERSISTENT } });
   else if (req.method === 'GET' || req.method === 'HEAD') webServe(req, res);
   else send(404, { error: 'not found' });
 }).listen(PORT, () => console.log('casehunt on', PORT));

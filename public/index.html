@@ -4498,16 +4498,29 @@ function ctInit(){
 }
 
 /* ---------- Колесо удачи ---------- */
-var WH={stake:2,pick:'red',busy:false,rot:0,items:null,hist:[],last:null,tm:0},WH_N=15,WH_ST=[1,2,5,10],WH_CL={red:{n:'Красное',m:2,c:'#a9283d',k:7},black:{n:'Чёрное',m:2,c:'#18181e',k:7},gold:{n:'Золото',m:14,c:'#f0b429',k:1}};
+var WH={busy:false,rot:0,items:null,hist:[],last:null,tm:0,nextSpinAt:0,loading:false},WH_N=15;
+var WH_PRIZE_VIEW=[
+  {id:'rose',name:'Роза',em:'🌹',price:.1,kind:'gift'},
+  {id:'heart',name:'Сердце',em:'❤️',price:.15,kind:'gift'},
+  {id:'bear',name:'Мишка',em:'🧸',price:.2,kind:'gift'},
+  {id:'present',name:'Подарок',em:'🎁',price:.3,kind:'gift'},
+  {id:'cake',name:'Торт',em:'🎂',price:.5,kind:'gift'},
+  {id:'instant-ramen',name:'Instant Ramen',em:'🍜',price:4.18,kind:'telegram-gift'},
+  {id:'vice-cream',name:'Vice Cream',em:'🍨',price:4.2,kind:'telegram-gift'},
+  {id:'pool-float',name:'Pool Float',em:'🛟',price:4.2,kind:'telegram-gift'},
+  {id:'xmas-stocking',name:'Xmas Stocking',em:'🧦',price:4.19,kind:'telegram-gift'},
+  {id:'whip-cupcake',name:'Whip Cupcake',em:'🧁',price:4.3,kind:'telegram-gift'},
+  {id:'candy-cane',name:'Candy Cane',em:'🍬',price:4.28,kind:'telegram-gift'},
+  {id:'snake-box',name:'Snake Box',em:'📦',price:4.39,kind:'telegram-gift'},
+  {id:'mirage-lamp',name:'Mirage Lamp',em:'🏜️',price:4.4,kind:'telegram-gift'},
+  {id:'ice-cream',name:'Ice Cream',em:'🍦',price:4.47,kind:'telegram-gift'},
+  {id:'happy-brownie',name:'Happy Brownie',em:'🍫',price:4.52,kind:'telegram-gift'}
+];
 function whColor(i){return i===0?'gold':(i%2?'red':'black')}
-function whRnd(n){try{var a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n}catch(e){return Math.floor(Math.random()*n)}}
 function whItems(){
   if(WH.items)return WH.items;
-  var c=CAT.filter(function(x){return x.price>0&&x.price<=30&&typeof x.em==='string'&&x.em.indexOf('<img')>-1}),seen={},L=[],r=mnRng(515);
-  c.sort(function(a,b){return a.name<b.name?-1:1});
-  while(c.length&&L.length<WH_N){var x=c.splice(Math.floor(r()*c.length),1)[0];if(seen[x.name])continue;seen[x.name]=1;L.push(x)}
-  while(L.length<WH_N)L.push({em:'🎁',name:'Подарок',price:1});
-  WH.items=L;return L;
+  WH.items=WH_PRIZE_VIEW.map(function(p){var c=CAT.filter(function(x){return x.name===p.name})[0];return Object.assign({},p,c?{em:c.em,hue:c.hue}:{});});
+  return WH.items;
 }
 function whBg(){
   var s=[],k=360/WH_N;for(var i=0;i<WH_N;i++)s.push(WH_CL[whColor(i)].c+' '+(i*k)+'deg '+((i+1)*k)+'deg');
@@ -4550,51 +4563,76 @@ var WH_IC={red:'<svg width="30" height="22" viewBox="0 0 30 22"><path d="M7 1h16
   black:'<svg width="30" height="22" viewBox="0 0 30 22"><path d="M7 1h16l7 7-15 13L0 8Z" fill="#6b6b78" stroke="#c9c9d4" stroke-width="1.5"/><path d="M0 8h30M10 1l5 20M20 1l-5 20" stroke="#c9c9d4" stroke-width="1" fill="none"/></svg>',
   gold:'<svg width="30" height="22" viewBox="0 0 30 22"><path d="M2 20L0 5 8 11 15 1l7 10 8-6-2 15Z" fill="#f5b82e" stroke="#ffe08a" stroke-width="1.5"/></svg>'};
 function whPanelHTML(){
-  var h='<div class="wh-picks">';
-  ['red','black','gold'].forEach(function(k){var c=WH_CL[k];
-    h+='<button class="wh-pk '+k+(WH.pick===k?' on':'')+'" data-a="whpick" data-v="'+k+'"'+(WH.busy?' disabled':'')+'><b>'+c.n+'</b><span>×'+c.m+'</span><small>'+Math.round(c.k/WH_N*1000)/10+'%</small><em>'+WH_IC[k]+'</em></button>'});
-  h+='</div><div class="wh-st"><small>Ставка</small>';
-  WH_ST.forEach(function(v){h+='<button class="wh-chip'+(WH.stake===v?' on':'')+'" data-a="whstake" data-v="'+v+'"'+(WH.busy?' disabled':'')+'>'+v+'</button>'});
-  h+='</div><button class="wh-go" data-a="whspin"'+(WH.busy?' disabled':'')+'>'+(WH.busy?'Крутится…':'Крутить · '+WH.stake+' '+gs(18))+'</button>';
-  return h;
+  var ready=!WH.nextSpinAt||Date.now()>=WH.nextSpinAt;
+  var when=WH.nextSpinAt?new Date(WH.nextSpinAt).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+  return '<div class="note" style="text-align:center;margin:0 0 10px">Один бесплатный розыгрыш каждые 48 часов. Призы от 0.1 Gram.</div>'+
+    (ready?'<button class="wh-go" data-a="whspin"'+(WH.busy||WH.loading?' disabled':'')+'>'+(WH.busy?'Крутится…':WH.loading?'Проверяем…':'Крутить бесплатно')+'</button>':
+    '<div class="note" style="text-align:center">Следующий бесплатный розыгрыш: <b>'+when+'</b></div>'+
+    '<button class="wh-go" disabled>Уже использовано</button>');
 }
 function whResHTML(){
   var r=WH.last;if(!r||WH.busy)return '';
-  return '<div class="wh-res '+(r.win?'win':'lose')+'"><span class="wh-d big '+r.col+'"></span><div><b>'+(r.win?'Победа! +'+fp(r.pay)+' '+gs(18):'Не угадали')+'</b><small>Выпало: '+WH_CL[r.col].n+' · '+r.gift.name+(r.win&&r.g?' · получен «'+r.g.name+'»':'')+'</small></div><svg class="wh-rb" width="70" height="64" viewBox="-34 -22 68 62"><g opacity=".55"><rect x="-26" y="-6" width="52" height="38" rx="5" fill="#0c2260" stroke="#3d8bff" stroke-width="2"/><rect x="-30" y="-18" width="60" height="16" rx="5" fill="#123184" stroke="#4da3ff" stroke-width="2"/><rect x="-5" y="-18" width="10" height="50" fill="#2f7bff"/><path d="M0-18C-20-40-34-20-8-18Z M0-18C20-40 34-20 8-18Z" fill="#1b4bc4" stroke="#6fb4ff" stroke-width="2"/></g></svg></div>';
+  return '<div class="wh-res win"><span class="wh-d big gold"></span><div><b>Подарок получен!</b><small>'+r.prize.name+' · '+fp(r.prize.price)+' Gram · '+(r.prize.kind==='telegram-gift'?'подарок из каталога Telegram':'обычный подарок')+'</small></div><svg class="wh-rb" width="70" height="64" viewBox="-34 -22 68 62"><g opacity=".55"><rect x="-26" y="-6" width="52" height="38" rx="5" fill="#0c2260" stroke="#3d8bff" stroke-width="2"/><rect x="-30" y="-18" width="60" height="16" rx="5" fill="#123184" stroke="#4da3ff" stroke-width="2"/><rect x="-5" y="-18" width="10" height="50" fill="#2f7bff"/><path d="M0-18C-20-40-34-20-8-18Z M0-18C20-40 34-20 8-18Z" fill="#1b4bc4" stroke="#6fb4ff" stroke-width="2"/></g></svg></div>';
 }
 function whHTML(){
+  whLoadStatus();
   return caseTop(true).replace('data-a="cback"','data-a="whback"')+'<div class="screen wh-scr"><div class="wh-bg">'+whScene()+'</div><div class="wh-front">'+whWheelHTML()+
     '<div class="wh-hist" id="whHist">'+whHistHTML()+'</div><div id="whRes">'+whResHTML()+'</div><div class="wh-panel" id="whPanel">'+whPanelHTML()+'</div></div></div>';
 }
 function whUI(){var p=$('#whPanel');if(p)p.innerHTML=whPanelHTML();var h=$('#whHist');if(h)h.innerHTML=whHistHTML();var r=$('#whRes');if(r)r.innerHTML=whResHTML()}
+function whLoadStatus(){
+  if(WH.loading)return;
+  WH.loading=true;
+  fetch('/wheel/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)||''})})
+    .then(function(r){return r.json().then(function(d){return {status:r.status,data:d}})})
+    .then(function(x){
+      WH.loading=false;
+      if(x.status!==200||!x.data||!x.data.ok){whUI();return}
+      WH.nextSpinAt=x.data.nextSpinAt||0;
+      var p=x.data.lastPrize,id=x.data.lastSpinId;
+      if(p&&id&&!(S.inv||[]).some(function(it){return it.wheelSpinId===id})){
+        var base=CAT.filter(function(it){return it.name===p.name})[0]||p;
+        var got=addInv({name:p.name,em:base.em||p.em,price:p.price,hue:base.hue||40},'wheel');
+        got.wheelSpinId=id;save();
+      }
+      whUI();
+    }).catch(function(){WH.loading=false;whUI()});
+}
 function whSpin(){
-  if(WH.busy)return;
-  if(!canPay(WH.stake)){toast('Не хватает '+currencyName()+', пополните баланс');topup();return}
-  var idx=whRnd(WH_N),col=whColor(idx),k=360/WH_N,fb=spend(WH.stake);cbTrack('wheel',WH.stake);
-  var win=col===WH.pick,V=win?Math.round(WH.stake*WH_CL[col].m*100)/100:0,net=Math.max(0,Math.round((V-(fb||0))*100)/100),g=null,rest=0;
-  if(win){g=mPrize(net);rest=g?Math.round((net-g.price)*100)/100:net;if(g)addInv(g,'wheel');S.bal=Math.round((S.bal+rest)*100)/100}
-  save();LOG('game','Колесо: '+WH_CL[WH.pick].n+', ставка '+fp(WH.stake)+' → '+WH_CL[col].n+(win?' · +'+fp(V):''));
-  var hb=$('#hbal');if(hb)hb.textContent=fp(Math.round((S.bal-rest)*100)/100);fitBal();updFb();
-  var jit=(Math.random()-.5)*(k*.7),want=((360-(idx*k+k/2+jit))%360+360)%360;
-  WH.rot=WH.rot-(WH.rot%360)+360*7+want;
-  WH.busy=true;U.opening=true;WH.last={col:col,win:win,pay:V,gift:whItems()[idx],g:g};
-  audio();beep(300,.12,'square',.03);
-  var w=$('#whW');if(w){w.style.transition='transform 5.2s cubic-bezier(.12,.62,.08,1)';w.style.transform='rotate('+WH.rot+'deg)'}
-  whUI();
-  var tick=0;WH.tk=setInterval(function(){beep(500+Math.random()*80,.02,'square',.015)},180);
-  WH.tm=setTimeout(function(){
-    clearInterval(WH.tk);WH.busy=false;U.opening=false;WH.hist.unshift(col);WH.hist=WH.hist.slice(0,14);
-    var hb2=$('#hbal');if(hb2)hb2.textContent=fp(Math.round(S.bal*100)/100);fitBal();updFb();
-    if(win){beep(660,.15,'triangle',.06);beep(990,.2,'triangle',.06,.1);vib(40);toast('Выигрыш '+fp(V)+' зачислен')}else beep(220,.25,'sawtooth',.04);
-    whUI();
-  },5400);
+  if(WH.busy||WH.loading)return;
+  if(WH.nextSpinAt&&Date.now()<WH.nextSpinAt){toast('Следующий розыгрыш будет доступен позже');return}
+  WH.busy=true;whUI();
+  fetch('/wheel/spin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)||''})})
+    .then(function(r){return r.json().then(function(d){return {status:r.status,data:d}})})
+    .then(function(x){
+      var d=x.data||{};
+      if(x.status===429){WH.nextSpinAt=d.nextSpinAt||Date.now()+172800000;WH.busy=false;whUI();toast('Бесплатный розыгрыш уже использован');return}
+      if(x.status!==200||!d.ok||!d.prize)throw new Error(d.error||'Не удалось запустить колесо');
+      WH.nextSpinAt=d.nextSpinAt;WH.last={prize:d.prize};
+      var base=CAT.filter(function(it){return it.name===d.prize.name})[0]||d.prize;
+      if(!(S.inv||[]).some(function(it){return it.wheelSpinId===d.spinId})){
+        var got=addInv({name:d.prize.name,em:base.em||d.prize.em,price:d.prize.price,hue:base.hue||40},'wheel');
+        got.wheelSpinId=d.spinId;save();
+      }
+      var idx=d.slot,k=360/WH_N,jit=(Math.random()-.5)*(k*.7),want=((360-(idx*k+k/2+jit))%360+360)%360;
+      WH.rot=WH.rot-(WH.rot%360)+360*7+want;U.opening=true;
+      audio();beep(300,.12,'square',.03);
+      var w=$('#whW');if(w){w.style.transition='transform 5.2s cubic-bezier(.12,.62,.08,1)';w.style.transform='rotate('+WH.rot+'deg)'}
+      whUI();
+      WH.tk=setInterval(function(){beep(500+Math.random()*80,.02,'square',.015)},180);
+      WH.tm=setTimeout(function(){
+        clearInterval(WH.tk);WH.busy=false;U.opening=false;WH.hist.unshift(whColor(idx));WH.hist=WH.hist.slice(0,14);
+        beep(660,.15,'triangle',.06);beep(990,.2,'triangle',.06,.1);vib(40);
+        toast('Получен подарок: '+d.prize.name);whUI();
+      },5400);
+    }).catch(function(e){WH.busy=false;U.opening=false;whUI();toast(e.message||'Ошибка сервера колеса')});
 }
 function whKill(){clearTimeout(WH.tm);clearInterval(WH.tk);if(WH.busy){WH.busy=false;U.opening=false}}
 function whCardHTML(){
   var top=CAT.filter(function(x){return typeof x.em==='string'&&x.em.indexOf('<img')>-1}).slice().sort(function(a,b){return b.price-a.price}),seen={},L=[];
   top.forEach(function(x){if(L.length<6&&!seen[x.name]){seen[x.name]=1;L.push(x)}});
   var g=L.map(function(x,i){var an=i*60+30;return '<span class="wh-ci" style="transform:rotate('+an+'deg) translateY(-34px)"><span class="wh-cu" style="--a:'+an+'deg">'+x.em+'</span></span>'}).join('');
-  return '<button class="wh-card" data-a="openwheel"><span class="wh-ic"><span class="wh-ring">'+g+'</span><i class="wh-core"></i><i class="wh-pt"></i></span><span class="wh-tx"><b>Колесо удачи</b><small>Красное, чёрное или золото</small><em>×2 · ×14</em></span><span class="wh-play">Играть</span></button>';
+  return '<button class="wh-card" data-a="openwheel"><span class="wh-ic"><span class="wh-ring">'+g+'</span><i class="wh-core"></i><i class="wh-pt"></i></span><span class="wh-tx"><b>Колесо удачи</b><small>Бесплатный подарок раз в 48 часов</small><em>Призы от 0.1 Gram</em></span><span class="wh-play">Играть</span></button>';
 }
 
 /* ---------- Вывод подарков в Telegram ----------
@@ -6256,8 +6294,6 @@ document.addEventListener('click',function(e){
    case 'wdcancel':wdCancel(id);break;
    case 'openwheel':U.tab='wheel';render();break;
    case 'whback':if(WH.busy)break;U.tab='cases';render();break;
-   case 'whpick':if(!WH.busy){WH.pick=v;whUI()}break;
-   case 'whstake':if(!WH.busy){WH.stake=parseInt(v,10);whUI()}break;
    case 'whspin':whSpin();break;
    case 'ctback':if(CT.busy)break;CT.res=null;CT.sel=[];ctKill();U.tab='games';render();break;
    case 'ctpick':ctPick(parseInt(id,10));break;

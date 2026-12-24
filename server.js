@@ -200,12 +200,21 @@ const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(Str
 const tgName = u => ((u.first_name || '') + ' ' + (u.last_name || '')).trim() || u.username || ('Игрок ' + u.id);
 const tgPhoto = u => (typeof u.photo_url === 'string' && /^https:\/\/[^\s'"()<>]{5,480}$/.test(u.photo_url) ? u.photo_url : '');
 const publicUser = u => ({ id: u.id, name: tgName(u).slice(0, 64), photo: tgPhoto(u) });
+function touchVerifiedUser(u) {
+  db.touchUser({
+    ...u,
+    first_name: String(u.first_name || '').slice(0, 64),
+    last_name: String(u.last_name || '').slice(0, 64),
+    username: String(u.username || '').slice(0, 64),
+    photo_url: tgPhoto(u)
+  });
+}
 
 async function apiAuth(req, send) {
   const b = JSON.parse(await readBody(req, 1e4));
   if (!process.env.BOT_TOKEN) return send(503, { error: 'no_bot_token' });
   const u = tgVerify(b.initData, API_MAX_AGE); if (!u) return send(401, { error: 'bad initData' });
-  db.touchUser({ ...u, first_name: String(u.first_name || '').slice(0, 64), last_name: String(u.last_name || '').slice(0, 64), username: String(u.username || '').slice(0, 64), photo_url: tgPhoto(u) });
+  touchVerifiedUser(u);
   const sv = db.getSave(u.id), rev = Number.isInteger(b.rev) ? b.rev : -1, balance = db.getBalance(u.id);
   let savedData = sv ? JSON.parse(sv.data) : null;
   if (savedData) savedData.bal = balance;
@@ -219,7 +228,7 @@ async function apiSave(req, send) {
   if (!d || typeof d !== 'object' || Array.isArray(d) || !Number.isInteger(rev) || rev < 0) return send(400, { error: 'bad params' });
   if (Date.now() - (lastSave.get(u.id) || 0) < 300) return send(429, { error: 'slow down' });
   lastSave.set(u.id, Date.now()); if (lastSave.size > 5e4) lastSave.clear();
-  db.touchUser({ ...u, first_name: String(u.first_name || '').slice(0, 64), last_name: String(u.last_name || '').slice(0, 64), username: String(u.username || '').slice(0, 64), photo_url: tgPhoto(u) });
+  touchVerifiedUser(u);
   const safeData = { ...d, bal: db.getBalance(u.id) };
   const r = db.putSave(u.id, rev, safeData);
   if (r.ok) return send(200, { ok: true, rev: r.rev });
@@ -254,6 +263,7 @@ http.createServer((req, res) => {
     req.on('end', async () => {
       try {
         const { id, coin, gram, initData } = JSON.parse(b), u = user(initData, true, 7 * 86400); if (!u || !u.id) return send(401, { error: 'bad initData' });
+        touchVerifiedUser(u);
         if (inv.has(id)) { const o = inv.get(id); return send(o.uid === u.id ? 200 : 403, o.uid === u.id ? o : { error: 'forbidden' }); }
         const o = await create(String(id).slice(0, 40), coin, Number(gram)); if (!o) return send(400, { error: 'bad params' });
         o.uid = u.id; inv.set(o.id, o); touch(); send(200, o);
@@ -291,6 +301,7 @@ http.createServer((req, res) => {
       try {
         const body = JSON.parse(b), u = user(body.initData, true);
         if (!u || !u.id) return send(401, { error: 'bad initData' });
+        touchVerifiedUser(u);
         const now = Date.now(), current = db.getWheel(u.id);
         if (path0 === '/wheel/status') {
           const nextSpinAt = current ? current.lastSpin + WHEEL_COOLDOWN : 0;

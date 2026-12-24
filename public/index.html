@@ -6353,22 +6353,17 @@ document.addEventListener('click',function(e){
    case 'pback':PAY.step='method';payModal();break;
    case 'pamt':PAY.amt=parseFloat(v);payModal();break;
    case 'passet':PAY.asset=v;payModal();break;
-   case 'ppay':if(PAY.m==='chain')chStart();else if(PAY.m==='ton'&&CH_ENDPOINT){PAY.m='chain';PAY.coin='ton';chStart()}else if(PAY.m==='cb'&&CH_ENDPOINT)chStart();else startPay();break;
+   case 'ppay':if(PAY.m==='chain')chStart();else startPay();break;
    case 'chpay':chPay();break;
    case 'payout':if(CH_ENDPOINT)poOpen();break;
    case 'poasset':PO.asset=v;setModal(poHTML());break;
    case 'pogo':poGo();break;
    case 'pcoin':PAY.coin=v;payModal();break;
    case 'chcopy':{var hh=S.ch,cc=hh&&chCoin(hh.coin),tv=!hh?'':v==='amt'?chNum(hh.amt,cc):v==='addr'?hh.addr:hh.memo;(navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(tv):Promise.reject()).then(function(){toast('Скопировано')},function(){toast('Выделите и скопируйте вручную')});break}
-   case 'chsim':if(S.ch&&S.ch.demo&&S.ch.st==='wait'){S.ch.st='conf';S.ch.conf=0;save();payModal()}break;
    case 'chcancel':S.ch=null;save();PAY.step='amount';payModal();break;
    case 'chnew':S.ch=null;save();PAY.step='amount';PAY.m='chain';payModal();break;
    case 'pcancel':PAY.tok++;PAY.step='amount';payModal();break;
    case 'wallet':walletModal();break;
-   case 'wconn':
-     var al='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',ad='UQ';for(var q=0;q<46;q++)ad+=al[Math.floor(Math.random()*al.length)];
-     S.wallet={name:v,addr:ad};LOG('money','Кошелёк подключён: '+v+' (демо)');save();render();walletModal();toast('Кошелёк подключён (демо)');break;
-   case 'wman':{var wa=(document.getElementById('wadr')||{}).value||'';wa=wa.trim();if(!tcValid(wa)){toast('Неверный адрес: нужен 48 символов вида UQ… или EQ…');break}S.wallet={name:'Адрес вручную',addr:wa};LOG('money','Адрес кошелька указан вручную');save();render();walletModal();toast('Адрес сохранён');break}
    case 'wdisc':LOG('money','Кошелёк отключён');if(S.wallet&&S.wallet.tc&&TC)try{TC.disconnect()}catch(e){}S.wallet=null;save();render();closeModal();toast('Кошелёк отключён');break;
    case 'wcopy':(navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(S.wallet.addr):Promise.reject()).then(function(){toast('Адрес скопирован')},function(){toast('Выделите и скопируйте адрес вручную')});break;
    case 'history':payHistory();break;

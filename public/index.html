@@ -2797,8 +2797,8 @@ function payModal(){
     h=methodHTML();
   }else if(PAY.step==='amount'){
     var stars=PAY.m==='stars',unit=stars?'★':'💎';
-    var display=stars?Math.ceil((PAY.amt||.7)*R.stars-1e-6):PAY.amt;
-    var presets=stars?[50,100,500,1000]:[5,10,25,100];
+    var display=stars?(starCount(PAY.amt)||STARS_MIN):PAY.amt;
+    var presets=stars?[10,50,100,500,1000]:[5,10,25,100];
     h='<div class="pp"><div class="pp-top"><button class="pp-x" data-a="pback" aria-label="Назад">'+ic('left',18)+'</button><h3>'+(stars?'Пополнение Stars':'Пополнение GRAM')+'</h3><button class="pp-x" data-a="mc" aria-label="Закрыть">'+ic('x',18)+'</button></div>'+
       '<div class="pp-choice" style="margin-bottom:14px">'+
        '<button data-a="ppmode" data-v="gram" class="'+(!stars?'on':'')+'"><span class="pp-choice-ic">'+curIcon('gram',32)+'</span><b>GRAM</b></button>'+
@@ -2808,8 +2808,9 @@ function payModal(){
       '<div class="pp-amount-head">Сумма пополнения</div>'+
       '<div class="pp-amount-box"><input id="pa" inputmode="decimal" value="'+display+'" aria-label="Сумма пополнения"><span class="pp-amount-unit">'+unit+'</span></div>'+
       '<div class="pp-bonus-line">+'+(Math.round((PAY.amt||0)*.05*100)/100).toLocaleString('ru-RU')+' 💎 бонус (+5%)</div>'+
-      '<div class="pp-presets">'+presets.map(function(v){var raw=stars?v/R.stars:v;return '<button data-a="pamt" data-v="'+raw+'" class="'+(Math.abs(display-v)<.001?'on':'')+'">+'+v+' '+(stars?'★':'💎')+'</button>'}).join('')+'</div>'+
-      '<button class="pp-main-pay" id="ppay" data-a="ppay" '+(PAY.amt>=(stars?.7:5)?'':'disabled')+'>'+(stars?'Оплатить звёздами':'Открыть кошелёк')+'</button>'+
+      '<div class="pp-presets" style="grid-template-columns:repeat('+presets.length+',minmax(0,1fr))">'+presets.map(function(v){var raw=stars?v/R.stars:v;return '<button data-a="pamt" data-v="'+raw+'" class="'+(Math.abs(display-v)<.001?'on':'')+'">+'+v+' '+(stars?'★':'💎')+'</button>'}).join('')+'</div>'+
+      '<button class="pp-main-pay" id="ppay" data-a="ppay" '+((stars?starCount(PAY.amt)>=STARS_MIN:PAY.amt>=5)?'':'disabled')+'>'+(stars?'Оплатить звёздами':'Открыть кошелёк')+'</button>'+
+      (stars?'<p class="note" style="margin:0 2px 4px">Минимум '+STARS_MIN+' ★.</p>':'')+
       '<p class="note" style="margin:0 2px 4px">При успешном пополнении на баланс дополнительно начисляется 5%.</p>'+bonusHTML()+
       '<div class="mbtn"><button data-a="pback">Назад</button></div></div>';
   }else if(PAY.step==='gift'){
@@ -2868,12 +2869,23 @@ function chFail(e){
   if(e==='no_bot_token'||e==='no_ton_address'||e==='no_stars')return 'Пополнение временно не настроено. Напишите в поддержку.';
   return 'Сервер оплаты недоступен. Попробуйте позже.';
 }
+/* без подписи Telegram сервер не знает, кому зачислять деньги */
+function payInTg(){return !!(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)}
+function payOutside(){setModal('<h3>Откройте в Telegram</h3><p>Пополнить баланс можно только из игры внутри Telegram: так деньги зачислятся именно на ваш счёт.</p><div class="mbtn"><button data-a="mc">Закрыть</button><a class="tg-btn" style="display:grid;place-items:center;text-decoration:none;flex:1;margin:0;height:46px;border-radius:23px" href="/open" target="_blank" rel="noopener">Открыть бота</a></div>')}
+/* повтор при обрыве связи и перезапуске сервера; тот же id не создаёт второй счёт */
+function payPost(body,left){
+  left=left==null?3:left;
+  var again=function(){return new Promise(function(ok){setTimeout(ok,2000)}).then(function(){return payPost(body,left-1)})};
+  return fetch(CH_ENDPOINT.replace(/\/$/,'')+'/deposit',{method:'POST',headers:{'Content-Type':'application/json'},body:body})
+    .then(function(r){return r.status>=500&&left>0?again():r},function(e){if(left>0)return again();throw e});
+}
 function chStart(){
   var c=chCoin('ton'),g=Number(PAY.amt);if(!(g>=5)){toast('Минимальное пополнение — 5 TON');return}
+  if(!payInTg()){payOutside();return}
   var id='c'+Date.now().toString(36)+chRnd(1e6).toString(36);
   S.ch={id:id,coin:'ton',g:g,amt:chAmt(g,c),memo:'',addr:'',t0:Date.now(),exp:Date.now()+9e5,st:'wait',conf:0,need:1,demo:false};
   PAY.step='chain';save();payModal();
-  fetch(CH_ENDPOINT.replace(/\/$/,'')+'/deposit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,coin:'ton',gram:g,initData:(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData)||''})})
+  payPost(JSON.stringify({id:id,coin:'ton',gram:g,initData:Telegram.WebApp.initData}))
     .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'Сервер не принял счёт');return d})})
     .then(function(d){
       if(!S.ch||S.ch.id!==id)return;
@@ -3132,16 +3144,20 @@ function awardBonuses(pid){
   return c;
 }
 function startPay(){toast('Этот способ оплаты пока не подключён. Используйте TON или Telegram Stars.')}
+var STARS_MIN=10;
+function starCount(gram){return Math.ceil((Number(gram)||0)*R.stars-1e-6)}
 /* Telegram Stars: сервер создаёт счёт, Telegram показывает окно оплаты, баланс прибавляется после подтверждения сервером */
 function starsStart(){
   var tg=window.Telegram&&Telegram.WebApp,g=Math.round(Number(PAY.amt)*100)/100;
-  if(!tg||!tg.initData||!tg.openInvoice){toast('Оплата звёздами работает только внутри Telegram');return}
-  if(!(g>=.7)){toast('Минимальное пополнение — 50 ★');return}
+  var n=starCount(PAY.amt);
+  if(!payInTg()){payOutside();return}
+  if(!tg.openInvoice){toast('Обновите Telegram, чтобы платить звёздами');return}
+  if(!(n>=STARS_MIN)){toast('Минимальное пополнение — '+STARS_MIN+' ★');return}
   var h={id:'s'+Date.now().toString(36)+chRnd(1e6).toString(36),coin:'stars',g:g,amt:0,addr:'',st:'wait',exp:Date.now()+9e5},tok=++PAY.tok;
   PAY.step='wait';payModal();
   var back=function(msg){if(PAY.tok!==tok||PAY.step!=='wait')return;PAY.step='amount';if(modal.classList.contains('on'))payModal();if(msg)toast(msg)};
   var drop=function(){S.chp=(S.chp||[]).filter(function(x){return x.id!==h.id});save()};
-  fetch(CH_ENDPOINT.replace(/\/$/,'')+'/deposit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:h.id,coin:'stars',gram:g,initData:tg.initData})})
+  payPost(JSON.stringify({id:h.id,coin:'stars',stars:n,gram:g,initData:tg.initData}))
     .then(function(r){return r.json().then(function(d){if(!r.ok||!d.url)throw new Error(d.error||'');return d})})
     .then(function(d){
       if(PAY.tok!==tok)return;
@@ -6480,7 +6496,7 @@ document.addEventListener('click',function(e){
      U.use=U.use.filter(function(id){return !!find(S.inv,id)});
      LOG('money','Возврат платежа −'+fp(rp.amt)+' '+currencyName()+(cb?' · бонус отменён':''));save();render();payHistory();toast(cb?'Платёж возвращён, бонус отменён':'Платёж возвращён');break;
    case 'pbon':
-     var bi=parseInt(v,10);PAY.m='stars';PAY.amt=Math.max(.7,Math.ceil(BON[bi][0]*100)/100);PAY.step='amount';payModal();break;
+     var bi=parseInt(v,10);PAY.m='stars';PAY.amt=Math.max(STARS_MIN/R.stars,Math.ceil(BON[bi][0]*100)/100);PAY.step='amount';payModal();break;
    case 'pback':PAY.step='method';PAY.m=null;payModal();break;
    case 'pamt':PAY.amt=parseFloat(v);payModal();break;
    case 'passet':PAY.asset=v;payModal();break;
@@ -6509,7 +6525,7 @@ document.addEventListener('click',function(e){
 document.addEventListener('input',function(e){
   var t=e.target;
   if(t.id==='q'){U.q=t.value;U.page=0;renderSheet(true)}
-  else if(t.id==='pa'){var shownAmt=parseFloat(String(t.value).replace(',','.'))||0;PAY.amt=PAY.m==='stars'?shownAmt/R.stars:shownAmt;var pp=$('#ppay');if(pp)pp.disabled=!(PAY.amt>=(PAY.m==='chain'?5:PAY.m==='stars'?.7:1));var bn=document.querySelector('.pp-bonus-line');if(bn)bn.textContent='+'+(Math.round(PAY.amt*.05*100)/100).toLocaleString('ru-RU')+' 💎 бонус (+5%)';}
+  else if(t.id==='pa'){var shownAmt=parseFloat(String(t.value).replace(',','.'))||0;PAY.amt=PAY.m==='stars'?shownAmt/R.stars:shownAmt;var pp=$('#ppay');if(pp)pp.disabled=!(PAY.m==='stars'?starCount(PAY.amt)>=STARS_MIN:PAY.amt>=(PAY.m==='chain'?5:1));var bn=document.querySelector('.pp-bonus-line');if(bn)bn.textContent='+'+(Math.round(PAY.amt*.05*100)/100).toLocaleString('ru-RU')+' 💎 бонус (+5%)';}
   else if(t.id==='cq'){U.cq=t.value;renderList()}
   else if(t.id==='chs'){applyChance(parseInt(t.value,10))}
   else if(t.id==='mxs'){t.style.setProperty('--p',(t.value/10)+'%');var uq=useBundle();if(uq){var mq=valToMx(uq,parseInt(t.value,10)),tq=uq.price*mq,bq=null,bdq=1e9;upList(uq).forEach(function(c){var d=Math.abs(Math.log(c.price/tq));if(d<bdq){bdq=d;bq=c}});if(bq&&(!U.target||U.target.id!==bq.id)){U.target=bq;U.mult=null;refreshGame()}}}

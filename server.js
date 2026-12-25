@@ -43,6 +43,9 @@ const LATE_MS = 7 * 86400e3;
 const botToken = () => (process.env.BOT_TOKEN || '').trim();
 const TTL = 15 * 60e3, NEED = { ton: 1, usdt_ton: 1, usdt_trc: 19, cb_usdt: 1, cb_ton: 1, stars: 1 };
 const STARS_PER_GRAM = Number(process.env.STARS_PER_GRAM || 71.3);
+const STARS_MIN = 10;
+/* бонус 5% ко всем пополнениям; та же формула на странице (chDone) */
+const withBonus = gram => { const bonus = Math.round(gram * 0.05 * 100) / 100; return { bonus, total: Math.round((gram + bonus) * 100) / 100 }; };
 const WHEEL_COOLDOWN = 48 * 60 * 60 * 1000;
 const WHEEL_PRIZES = [
   { id: 'rose', name: 'Роза', em: '🌹', price: 0.1, kind: 'gift', weight: 28, slot: 0 },
@@ -123,8 +126,7 @@ const led = uid => { let l = ledger.get(uid); if (!l) ledger.set(uid, l = { dep:
 const credit = i => {
   touch();
   if (i.uid && !i.credited) {
-    const bonus = Math.round(i.gram * 0.05 * 100) / 100;
-    const total = Math.round((i.gram + bonus) * 100) / 100;
+    const { bonus, total } = withBonus(i.gram);
     db.creditBalance(i.uid, total, 'deposit:' + i.id); i.credited = true;
     i.bonus = bonus; i.creditedGram = total; led(i.uid).dep += total; flush();
     console.log('deposit credited', i.id, i.gram, '+5% bonus', bonus);
@@ -137,16 +139,19 @@ const get = async (u, h) => {
 };
 const tcH = process.env.TONCENTER_KEY ? { 'X-API-Key': process.env.TONCENTER_KEY } : {};
 
-async function create(id, coin, gram) {
-  if (!NEED[coin] || !(gram >= (coin === 'ton' ? 5 : coin === 'stars' ? 0.7 : 1) && gram <= 5000)) return null;
-  if (coin === 'ton' && !TON_ADDR) return null;
+async function create(id, coin, gram, stars) {
+  /* звёзды считаются в штуках: пересчёт через Gram с округлением менял бы цену (12 ★ превратились бы в 13) */
   if (coin === 'stars') {
-    const g = Math.round(gram * 100) / 100, stars = Math.ceil(g * STARS_PER_GRAM - 1e-6);
-    if (stars > 100000) return null;                         // предел Telegram на один счёт
-    const r = await tg('createInvoiceLink', { title: 'CaseHunt', description: 'Пополнение баланса на ' + g + ' Gram', payload: id, currency: 'XTR', prices: [{ label: g + ' Gram', amount: stars }] });
+    const n = Number.isInteger(stars) ? stars : Math.ceil(gram * STARS_PER_GRAM - 1e-6);
+    if (!(n >= STARS_MIN && n <= 100000)) return null;       // 100000 — предел Telegram на один счёт
+    const g = Math.round((Number.isInteger(stars) ? n / STARS_PER_GRAM : gram) * 100) / 100;
+    const body = { title: 'CaseHunt', description: 'Пополнение баланса на ' + g + ' Gram', payload: id, currency: 'XTR', prices: [{ label: g + ' Gram', amount: n }] };
+    const r = await tg('createInvoiceLink', body).catch(() => tg('createInvoiceLink', body));   // разовый сбой сети не должен доходить до игрока
     if (!r.ok) throw new Error('createInvoiceLink: ' + r.description);
-    return { id, coin, gram: g, amount: stars, url: r.result, state: 'wait', conf: 0, need: 1, expires: Date.now() + TTL };
+    return { id, coin, gram: g, amount: n, url: r.result, state: 'wait', conf: 0, need: 1, expires: Date.now() + TTL };
   }
+  if (!NEED[coin] || !(gram >= (coin === 'ton' ? 5 : 1) && gram <= 5000)) return null;
+  if (coin === 'ton' && !TON_ADDR) return null;
   if (coin.startsWith('cb_')) {
     if (!CP_TOKEN) return null;
     const asset = coin === 'cb_ton' ? 'TON' : 'USDT', amount = asset === 'TON' ? gram : Math.ceil(gram * GRAM_USD * 100) / 100;
@@ -248,8 +253,9 @@ const publicUrl = () => { const v = (process.env.PUBLIC_URL || '').trim().replac
 const tg = async (method, body) => (await fetch(`https://api.telegram.org/bot${botToken()}/${method}`,
   { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(10000) })).json();
 const hookSecret = () => crypto.createHmac('sha256', botToken()).update('casehunt-webhook').digest('hex');
-let starsStatus = 'off';
+let starsStatus = 'off', starsRetry;
 async function setupStars() {
+  clearTimeout(starsRetry);
   /* вебхук ставится только на Railway, чтобы локальный запуск не перехватил платежи боевого бота */
   const origin = publicUrl() || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '');
   if (!botToken() || !process.env.RAILWAY_ENVIRONMENT_ID || !origin.startsWith('https://')) return;
@@ -263,7 +269,7 @@ async function setupStars() {
     const r = await tg('setWebhook', { url, secret_token: hookSecret(), allowed_updates: ['message', 'pre_checkout_query'] });
     if (!r.ok) throw new Error(r.description);
     starsStatus = 'ok'; console.log('Stars: вебхук установлен', url);
-  } catch (e) { starsStatus = 'failed'; console.error('Stars: вебхук не установлен, повтор через минуту', e.message); setTimeout(setupStars, 60000).unref(); }
+  } catch (e) { starsStatus = 'failed'; console.error('Stars: вебхук не установлен, повтор через минуту', e.message); starsRetry = setTimeout(setupStars, 60000).unref(); }
 }
 setupStars();
 
@@ -281,21 +287,23 @@ async function telegramUpdate(u) {
     if (!i) return console.error('Stars: оплата без счёта, нужна ручная проверка. charge', p.telegram_payment_charge_id, 'user', m.from && m.from.id, p.total_amount, 'XTR');
     /* ключ по номеру списания: повтор вебхука не удвоит баланс, а вторая оплата той же ссылки не пропадёт.
        В ledger (лимит крипто-выплат) звёзды не входят. */
-    db.creditBalance(i.uid, i.gram, 'stars:' + p.telegram_payment_charge_id);
-    i.state = 'done'; i.credited = true; i.tx = p.telegram_payment_charge_id; touch(); flush();
-    console.log('stars credited', i.id, i.gram);
+    const { bonus, total } = withBonus(i.gram);
+    db.creditBalance(i.uid, total, 'stars:' + p.telegram_payment_charge_id);
+    i.state = 'done'; i.credited = true; i.tx = p.telegram_payment_charge_id; i.bonus = bonus; i.creditedGram = total; touch(); flush();
+    console.log('stars credited', i.id, i.gram, '+5% bonus', bonus);
   } else if (m && /^\/paysupport\b/.test(m.text || '')) {
     await tg('sendMessage', { chat_id: m.chat.id, text: 'Вопросы по оплате: ' + (process.env.SUPPORT_CONTACT || 'напишите владельцу CaseHunt') + '. Укажите дату и сумму платежа.' });
   }
 }
 
 /* проверяем токен у самого Telegram; в лог и /health попадает только результат, не токен */
-let botStatus = botToken() ? 'unchecked' : 'missing';
+let botStatus = botToken() ? 'unchecked' : 'missing', botName = '';
 async function checkBot() {
   if (!botToken()) return;
   try {
     const r = await (await fetch(`https://api.telegram.org/bot${botToken()}/getMe`, { signal: AbortSignal.timeout(10000) })).json();
     botStatus = r.ok ? 'ok' : r.error_code === 401 || r.error_code === 404 ? 'rejected' : 'unchecked';
+    if (r.ok) botName = r.result.username;
     if (r.ok) console.log('BOT_TOKEN принят Telegram, бот @' + r.result.username);
     else console.error('BOT_TOKEN не принят Telegram, код', r.error_code);
   } catch (e) { console.error('BOT_TOKEN: Telegram недоступен, проверка пропущена'); }
@@ -380,6 +388,9 @@ http.createServer((req, res) => {
     const key = new URL(req.url, 'http://x').searchParams.get('key') || req.headers['x-admin-key'] || '';
     if (!process.env.ADMIN_KEY || !safeEq(key, process.env.ADMIN_KEY)) return send(404, { error: 'not found' });
     send(200, db.stats());
+  } else if (req.method === 'GET' && path0 === '/open') {   // из обычного браузера платить нельзя: ведём в бота
+    if (!botName) return send(503, { error: 'no_bot' });
+    res.writeHead(302, { Location: 'https://t.me/' + botName }); res.end();
   } else if (req.method === 'GET' && path0 === '/tonconnect-manifest.json') {
     const o = siteOrigin(req); send(200, { url: o, name: 'CaseHunt', iconUrl: o + '/icon-180.png' });
   } else if (req.method === 'POST' && path0 === '/tg/webhook') {
@@ -390,16 +401,18 @@ http.createServer((req, res) => {
     let b = ''; req.on('data', d => { b += d; if (b.length > 1e4) req.destroy(); });
     req.on('end', async () => {
       try {
-        const { id, coin, gram, initData } = JSON.parse(b);
+        const { id, coin, gram, stars, initData } = JSON.parse(b);
         if (!botToken()) return send(503, { error: 'no_bot_token' });
         const u = user(initData, true, 7 * 86400);
         if (!u || !u.id) { console.error('deposit: initData отклонён,', initData ? 'подпись или срок не прошли проверку' : 'пустой (открыто не из Mini App)'); return send(401, { error: 'bad initData' }); }
         if (typeof id !== 'string' || !id) return send(400, { error: 'bad params' });
         if (coin === 'ton' && !TON_ADDR) return send(503, { error: 'no_ton_address' });
+        /* после сбоя связи с Telegram не ждём минутного повтора: пробуем поставить вебхук прямо сейчас */
+        if (coin === 'stars' && starsStatus !== 'ok') await setupStars();
         if (coin === 'stars' && starsStatus !== 'ok') return send(503, { error: 'no_stars' });
         touchVerifiedUser(u);
         if (inv.has(id)) { const o = inv.get(id); return send(o.uid === u.id ? 200 : 403, o.uid === u.id ? o : { error: 'forbidden' }); }
-        const o = await create(id.slice(0, 40), coin, Number(gram)); if (!o) return send(400, { error: 'bad params' });
+        const o = await create(id.slice(0, 40), coin, Number(gram), stars); if (!o) return send(400, { error: 'bad params' });
         o.uid = u.id; inv.set(o.id, o); touch(); flush(); send(200, o);   // счёт на диске до того, как игрок увидит адрес
       } catch (e) { console.error('deposit', e && e.message); send(400, { error: 'bad request' }); }
     });

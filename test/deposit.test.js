@@ -49,14 +49,14 @@ test('invoice is created, paid and credited exactly once, and survives a restart
   await sleep(500);
   const paid = await status('a1', me);
   assert.equal(paid.j.state, 'done');
-  assert.equal(paid.j.balance, 5);
+  assert.equal(paid.j.balance, 5.25); // +5% бонус
   assert.equal((await status('a1', initData(2))).s, 404);
 
   await stop(); await start();
   await sleep(400);
-  assert.equal((await status('a1', me)).j.balance, 5);
+  assert.equal((await status('a1', me)).j.balance, 5.25);
   const auth = await post('/api/auth', { initData: me });
-  assert.equal(auth.j.balance, 5);
+  assert.equal(auth.j.balance, 5.25);
 });
 
 test('a transfer arriving after the invoice expired is still credited', async () => {
@@ -69,7 +69,7 @@ test('a transfer arriving after the invoice expired is still credited', async ()
   fs.writeFileSync(MOCK_TX, JSON.stringify([transfer('h9', inv.j.memo, 7)]));
   await start();
   await sleep(500);
-  assert.equal((await status('late1', me)).j.balance, 7);
+  assert.equal((await status('late1', me)).j.balance, 7.35);
 });
 
 test('rejects bad logins and reports missing configuration', async () => {
@@ -110,9 +110,19 @@ test('Telegram Stars: invoice, checkout check and a single credit per charge', a
   assert.equal((await status('st1', me)).j.state, 'wait');
   assert.equal(await update(paid), 200);
   assert.equal(await update(paid), 200);
-  assert.equal((await status('st1', me)).j.balance, 5);
+  assert.equal((await status('st1', me)).j.balance, 5.25); // бонус и для звёзд
   assert.equal(await answer(9), false);
   assert.equal((await post('/me', { initData: me })).j.available, 0); // звёзды не выводятся в крипту
+
+  // от 10 звёзд, и списывается ровно выбранное число
+  const small = await post('/deposit', { id: 'st10', coin: 'stars', stars: 10, initData: me });
+  assert.deepEqual([small.s, small.j.amount, small.j.gram], [200, 10, 0.14]);
+  assert.equal((await post('/deposit', { id: 'st12', coin: 'stars', stars: 12, initData: me })).j.amount, 12);
+  assert.equal((await post('/deposit', { id: 'st9', coin: 'stars', stars: 9, initData: me })).s, 400);
+  await update({ message: { from: { id: 9 }, successful_payment: { currency: 'XTR', total_amount: 10, invoice_payload: 'st10', telegram_payment_charge_id: 'ch10' } } });
+  assert.equal((await status('st10', me)).j.balance, 5.4);
+  const open = await fetch(BASE + '/open', { redirect: 'manual' });
+  assert.equal(open.headers.get('location'), 'https://t.me/test_bot');
 
   // чужой вебхук не перезаписывается
   fs.rmSync(calls); await stop(); await start({ ...env, MOCK_WEBHOOK: 'https://other.example.org/bot' });

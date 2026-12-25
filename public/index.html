@@ -2809,7 +2809,7 @@ function payModal(){
       '<div class="pp-amount-box"><input id="pa" inputmode="decimal" value="'+display+'" aria-label="Сумма пополнения"><span class="pp-amount-unit">'+unit+'</span></div>'+
       '<div class="pp-bonus-line">+'+(Math.round((PAY.amt||0)*.05*100)/100).toLocaleString('ru-RU')+' 💎 бонус (+5%)</div>'+
       '<div class="pp-presets">'+presets.map(function(v){var raw=stars?v/R.stars:v;return '<button data-a="pamt" data-v="'+raw+'" class="'+(Math.abs(display-v)<.001?'on':'')+'">+'+v+' '+(stars?'★':'💎')+'</button>'}).join('')+'</div>'+
-      '<button class="pp-main-pay" id="ppay" data-a="ppay" '+(stars?display>=10:PAY.amt>=0.01?'':'disabled')+'>'+(stars?'Оплатить звёздами':'Открыть кошелёк')+'</button>'+
+      '<button class="pp-main-pay" id="ppay" data-a="ppay" '+((stars?display>=10:PAY.amt>=0.01)?'':'disabled')+'>'+(stars?'Оплатить звёздами':'Открыть кошелёк')+'</button>'+
       '<p class="note" style="margin:0 2px 4px">При успешном пополнении на баланс дополнительно начисляется 5%.</p>'+bonusHTML()+
       '<div class="mbtn"><button data-a="pback">Назад</button></div></div>';
   }else if(PAY.step==='gift'){

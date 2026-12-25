@@ -138,11 +138,11 @@ const get = async (u, h) => {
 const tcH = process.env.TONCENTER_KEY ? { 'X-API-Key': process.env.TONCENTER_KEY } : {};
 
 async function create(id, coin, gram) {
-  if (!NEED[coin] || !(gram >= (coin === 'ton' ? 5 : coin === 'stars' ? 0.7 : 1) && gram <= 5000)) return null;
+  if (!NEED[coin] || !Number.isFinite(gram) || !(gram >= (coin === 'ton' ? 0.01 : coin === 'stars' ? Math.round((10 / STARS_PER_GRAM) * 100) / 100 : 1) && gram <= 5000)) return null;
   if (coin === 'ton' && !TON_ADDR) return null;
   if (coin === 'stars') {
     const g = Math.round(gram * 100) / 100, stars = Math.ceil(g * STARS_PER_GRAM - 1e-6);
-    if (stars > 100000) return null;                         // предел Telegram на один счёт
+    if (stars < 10 || stars > 100000) return null;                         // предел Telegram на один счёт
     const r = await tg('createInvoiceLink', { title: 'CaseHunt', description: 'Пополнение баланса на ' + g + ' Gram', payload: id, currency: 'XTR', prices: [{ label: g + ' Gram', amount: stars }] });
     if (!r.ok) throw new Error('createInvoiceLink: ' + r.description);
     return { id, coin, gram: g, amount: stars, url: r.result, state: 'wait', conf: 0, need: 1, expires: Date.now() + TTL };

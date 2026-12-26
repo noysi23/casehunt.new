@@ -3968,7 +3968,7 @@ function ganRun(){
   GAN.raf=0;
   GAN.inst=GAN.inst.filter(function(a){if(a.el.isConnected)return true;try{a.an.destroy()}catch(e){}return false});
   if(GAN.no)return;
-  var els=document.querySelectorAll('.gs-art .gimg:not([data-an]),.ph-p .gimg:not([data-an]),.mk-art.big .mk-em .gimg:not([data-an]),.dt .de .gimg:not([data-an]),.slot.filled .em .gimg:not([data-an]),.resw .gimg:not([data-an]),.grl.done .grl-c:last-child .gimg:not([data-an]),.ct-rart .gimg:not([data-an]),.ct-sl .e .gimg:not([data-an]),.gt .art .gimg:not([data-an])');
+  var els=document.querySelectorAll('.gs-art .gimg:not([data-an]),.ph-p .gimg:not([data-an]),.mk-art.big .mk-em .gimg:not([data-an]),.dt .de .gimg:not([data-an]),.slot.filled .em .gimg:not([data-an]),.resw .gimg:not([data-an]),.grl.done .grl-c:last-child .gimg:not([data-an]),.ct-rart .gimg:not([data-an]),.ct-sl .e .gimg:not([data-an])');
   Array.prototype.forEach.call(els,function(img){
     img.setAttribute('data-an','1');var k=img.getAttribute('data-k'),remote=GAN_REMOTE[k];
     /* Always show the exact model artwork first; animation is an enhancement, not the only thumbnail. */

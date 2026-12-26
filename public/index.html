@@ -2279,7 +2279,16 @@ function gs(n){if(S&&S.currency==='stars')return starImg(n);if(S&&S.currency==='
 
 /* ---------- data ---------- */
 var XS={},XC=[],GAN_REMOTE={},PIX='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
-function GI(k,e){if(!window.GIMG[k]&&XS[k])return '<img class="gimg" data-k="'+k+'" data-lz="1" src="'+PIX+'" data-e="'+e+'" alt="" draggable="false">';if(!window.GIMG[k])return '<span class="gemo gfl" data-k="'+k+'">'+e+'</span>';return '<img class="gimg" data-k="'+k+'" src="'+(window.GIMG[k]||'data:,')+'" data-e="'+e+'" alt="" draggable="false" onerror="this.replaceWith(document.createTextNode(this.dataset.e))">'}
+function GI(k,e){
+  var remote=GAN_REMOTE[k];
+  if(remote){
+    var png='https://cdn.changes.tg/gifts/models/'+encodeURIComponent(remote.collection)+'/png/'+encodeURIComponent(remote.model)+'.png';
+    return '<img class="gimg" data-k="'+k+'" data-remote="1" src="'+png+'" data-e="'+e+'" alt="" draggable="false" onerror="this.onerror=null;this.src=PIX">';
+  }
+  if(!window.GIMG[k]&&XS[k])return '<img class="gimg" data-k="'+k+'" data-lz="1" src="'+PIX+'" data-e="'+e+'" alt="" draggable="false">';
+  if(!window.GIMG[k])return '<span class="gemo gfl" data-k="'+k+'">'+e+'</span>';
+  return '<img class="gimg" data-k="'+k+'" src="'+(window.GIMG[k]||'data:,')+'" data-e="'+e+'" alt="" draggable="false" onerror="this.replaceWith(document.createTextNode(this.dataset.e))">';
+}
 var EMF={'🎁':'stars-gift','🧸':'toy-bear','💎':'ion-gem','🌹':'stars-rose','🦄':'star-unicorn','🪖':'heroic-helmet','🧪':'magic-potion','🎩':'top-hat','🚀':'moon-rocket','🧁':'sweet-cake','🎂':'sweet-cake','💐':'silk-bouquet','🍾':'stars-champagne','🕶️':'durovs-glasses','🍀':'lucky-clover','🐸':'swamp-frog','🧱':'artisan-brick','🕯️':'eternal-candle','🧢':'durovs-cap','🍑':'precious-peach','💍':'gem-signet','🫀':'heart-locket','🏆':'stars-trophy','🪄':'spell-wand'};
 function EMG(e){return EMF[e]?GI(EMF[e],e):e}
 function gslug(n){return n.toLowerCase().replace(/'/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')}
@@ -2313,7 +2322,8 @@ ALL=CAT.concat(CATX);ALL.sort(function(a,b){return b.price-a.price});
           var model=m.name||m.telegramName;if(!model)return;
           var slug=gslug(collection)+'-'+gslug(model);
           GAN_REMOTE[slug]={collection:collection,model:model};
-          XS[slug]=1;
+          /* Remote CDN assets are not members of the legacy i-*.json sprite shards. */
+          delete XS[slug];
           if(seen[slug])return;
           seen[slug]=1;
           var base=NFT_DB.filter(function(d){return d[1]===collection})[0];
@@ -3968,7 +3978,7 @@ function ganRun(){
   GAN.raf=0;
   GAN.inst=GAN.inst.filter(function(a){if(a.el.isConnected)return true;try{a.an.destroy()}catch(e){}return false});
   if(GAN.no)return;
-  var els=document.querySelectorAll('.gs-art .gimg:not([data-an]),.ph-p .gimg:not([data-an]),.mk-art.big .mk-em .gimg:not([data-an]),.dt .de .gimg:not([data-an]),.slot.filled .em .gimg:not([data-an]),.resw .gimg:not([data-an]),.grl.done .grl-c:last-child .gimg:not([data-an]),.ct-rart .gimg:not([data-an]),.ct-sl .e .gimg:not([data-an])');
+  var els=document.querySelectorAll('.gt .art .gimg:not([data-an]),.gs-art .gimg:not([data-an]),.ph-p .gimg:not([data-an]),.mk-art.big .mk-em .gimg:not([data-an]),.dt .de .gimg:not([data-an]),.slot.filled .em .gimg:not([data-an]),.resw .gimg:not([data-an]),.grl.done .grl-c:last-child .gimg:not([data-an]),.ct-rart .gimg:not([data-an]),.ct-sl .e .gimg:not([data-an])');
   Array.prototype.forEach.call(els,function(img){
     img.setAttribute('data-an','1');var k=img.getAttribute('data-k'),remote=GAN_REMOTE[k];
     /* Always show the exact model artwork first; animation is an enhancement, not the only thumbnail. */

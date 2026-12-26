@@ -1,4 +1,48 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<style id="casehunt-lower-case-layout-fix">
+/* Mobile fix: keep lower/change and resistance case artwork inside a stable image frame. */
+#clist .cc.s-change,
+#clist .cc.s-resist{
+  min-width:0; min-height:190px; height:auto; padding:0 0 12px;
+  display:flex; flex-direction:column; align-items:stretch;
+  overflow:hidden; box-sizing:border-box;
+}
+#clist .cc.s-change .cart,
+#clist .cc.s-resist .cart{
+  position:relative; display:block; flex:0 0 126px;
+  width:100%; height:126px; min-height:126px; max-height:126px;
+  aspect-ratio:auto; margin:0; padding:0;
+  overflow:hidden; isolation:isolate; box-sizing:border-box;
+  border-radius:18px 18px 12px 12px;
+}
+#clist .cc.s-change .cart img,
+#clist .cc.s-resist .cart img,
+#clist .cc.s-change .cart .cimgA,
+#clist .cc.s-resist .cart .cimgA{
+  position:absolute; max-width:100%; max-height:100%;
+  object-fit:contain!important; object-position:center!important;
+  box-sizing:border-box; padding:8px;
+}
+#clist .cc.s-change .cart i,
+#clist .cc.s-resist .cart i{max-width:100%; max-height:100%;}
+#clist .cc.s-change .cn,
+#clist .cc.s-resist .cn{
+  position:relative; z-index:2; display:block;
+  min-width:0; min-height:20px; margin:0; padding:2px 12px 0;
+  line-height:1.25; font-size:14px; font-weight:800;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+#clist .cc.s-change .cp,
+#clist .cc.s-resist .cp{
+  position:relative; z-index:2; flex:0 0 auto;
+  margin:7px 12px 0; align-self:flex-start;
+}
+@media(max-width:380px){
+  #clist .cc.s-change .cart,#clist .cc.s-resist .cart{flex-basis:116px;height:116px;min-height:116px;max-height:116px}
+  #clist .cc.s-change,#clist .cc.s-resist{min-height:180px}
+}
+</style>
+</head><body>
 <title>CaseHunt</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&family=Nunito:wght@600;700;800;900&family=VT323&display=swap">

@@ -3918,7 +3918,7 @@ function packUrls(f){var l=location,p=l.pathname,o=l.origin&&l.origin!=='null'?l
   var q=location.search;if(q){var w=[];u.forEach(function(x){w.push(x+(x.indexOf('?')<0?q:'&'+q.slice(1)))});u=w.concat(u)}
   return u}
 function packFetch(f){var u=packUrls(f),i=PKB>=0&&PKB<u.length?PKB:0,tried=0;
-  function nx(k){return fetch(u[k],{credentials:'include'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(j){PKB=k;return j}).catch(function(e){PKERR=u[k]+' → '+(e&&e.message?e.message:'HTTP/блок');tried++;if(tried>=u.length){var n0=document.getElementById('pkerr');if(n0)n0.textContent='Не загрузились файлы: '+PKERR;throw e}return nx((k+1)%u.length)})}
+  function nx(k){return fetch(u[k],{credentials:'include'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(j){PKB=k;return j}).catch(function(e){PKERR=u[k]+' → '+(e&&e.message?e.message:'HTTP/блок');tried++;if(tried>=u.length){throw e}return nx((k+1)%u.length)})}
   return nx(i)}
 function packGet(kind,sn){var n=kind+'-'+sn;if(PK[n])return PK[n];return PK[n]=packFetch(n+'.json').catch(function(e){delete PK[n];throw e})}
 function lzRun(){
@@ -3926,7 +3926,18 @@ function lzRun(){
     var k=img.getAttribute('data-k');
     if(window.GIMG[k]){img.src=window.GIMG[k];img.removeAttribute('data-lz');return}
     var sn=XS[k];if(!sn||img.getAttribute('data-lq'))return;img.setAttribute('data-lq','1');
-    packGet('i',sn).then(function(j){Object.keys(j).forEach(function(s){window.GIMG[s]='data:image/webp;base64,'+j[s]});lzRun()}).catch(function(){img.removeAttribute('data-lq')});
+    packGet('i',sn).then(function(j){
+      Object.keys(j).forEach(function(s){window.GIMG[s]='data:image/webp;base64,'+j[s]});
+      lzRun();
+    }).catch(function(){
+      /* Missing legacy image shard must never leave an empty card or a red error banner. */
+      img.removeAttribute('data-lq');img.removeAttribute('data-lz');
+      if(!img.isConnected)return;
+      var fallback=document.createElement('span');
+      fallback.className='gemo gfl';
+      fallback.textContent=img.getAttribute('data-e')||img.alt||'🎁';
+      img.replaceWith(fallback);
+    });
   });
 }
 var LZR=0;new MutationObserver(function(){if(!LZR)LZR=requestAnimationFrame(function(){LZR=0;lzRun()})}).observe(document.body,{childList:true,subtree:true});

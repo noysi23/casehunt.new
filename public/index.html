@@ -2199,6 +2199,32 @@ background-size:12% 62%,10% 48%,14% 70%,9% 55%;animation:cvspark 5.5s linear inf
 @media(max-width:420px){.tp-row .tp-pl{padding-left:9px;gap:5px;font-size:14px}.tp-row .tp-pl.g{margin-left:auto}}
 @media(min-width:1000px){.screen.tp{max-width:760px;margin:0 auto;width:100%}.tp-hero{margin:0;border-radius:26px;padding-left:36px;padding-right:36px}.tp-hero h2{font-size:56px}.tp-hero p{max-width:420px}.tp-pod{max-width:520px;margin-left:auto;margin-right:auto}.tp-base{max-width:560px;margin-left:auto;margin-right:auto}.tp-base .c em{font-size:72px}.tp-sf{right:60px}}
 .ph-name.phl{font-size:23px!important}
+
+/* Inventory gift modal — compact centered layout matching the supplied reference */
+.gsv.gs-modern{position:fixed;inset:0;z-index:120;background:rgba(5,7,18,.76);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:22px;box-sizing:border-box}
+.gs-modern .gs{position:relative;width:min(100%,430px);max-height:calc(100dvh - 44px);overflow-y:auto;overscroll-behavior:contain;background:#191d31;border:1px solid rgba(139,153,220,.25);border-radius:28px;padding:24px 22px 22px;box-shadow:0 24px 80px rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:stretch;gap:0;scrollbar-width:none}
+.gs-modern .gs::-webkit-scrollbar{display:none}
+.gs-modern .gs-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+.gs-modern .gs-head h2{margin:0;color:#f6f7ff;font-size:clamp(21px,5vw,27px);line-height:1.15;font-weight:800;letter-spacing:-.5px}
+.gs-modern .gs-close{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#292e49;color:#cbd2ef}
+.gs-modern .gs-art{position:relative;width:min(100%,290px);aspect-ratio:1;height:auto;margin:0 auto 22px;border-radius:24px;overflow:hidden;display:grid;place-items:center;filter:none;box-shadow:0 14px 28px rgba(0,0,0,.22);isolation:isolate}
+.gs-modern .gs-art-inner{position:relative;z-index:1;width:84%;height:84%;display:grid;place-items:center}
+.gs-modern .gs-art-inner>.gimg,.gs-modern .gs-art-inner>img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;display:block}
+.gs-modern .gs-art-inner>.gan{width:100%;height:100%;display:block}
+.gs-modern .gs-art-inner>.gan svg{width:100%!important;height:100%!important}
+.gs-modern .gs-shine{position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.13)}
+.gs-modern .gs-name{text-align:center;color:#f6f7ff;font-size:clamp(19px,4.7vw,23px);line-height:1.25;font-weight:800;margin:0 0 12px;overflow-wrap:anywhere}
+.gs-modern .gs-price{display:flex;justify-content:center;align-items:center;gap:8px;color:#fff;font-size:clamp(27px,7vw,34px);line-height:1.1;font-weight:850;font-variant-numeric:tabular-nums;margin:0 0 12px}
+.gs-modern .gs-price .gimg,.gs-modern .gs-price img{width:28px;height:28px}
+.gs-modern .gs-status{text-align:center;color:#c4cbe4;font-size:16px;font-weight:600;margin:0 0 24px}
+.gs-modern .gs-actions{display:flex;flex-direction:column;gap:12px}
+.gs-modern .gs-actions button{width:100%;min-height:62px;border-radius:32px;font-size:19px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 16px}
+.gs-modern .gs-sell{background:linear-gradient(105deg,#536dff,#8050ee);color:#fff;box-shadow:0 8px 22px rgba(96,88,255,.24)}
+.gs-modern .gs-withdraw{background:#29314f;color:#f3f5ff;border:1px solid rgba(132,150,210,.25)}
+.gs-modern .gs-actions button:disabled{opacity:.42}
+.gs-modern .gs-actions .gimg,.gs-modern .gs-actions img{width:19px;height:19px}
+@media(max-width:380px){.gsv.gs-modern{padding:14px}.gs-modern .gs{padding:20px 16px 18px;border-radius:24px}.gs-modern .gs-art{width:min(100%,250px);margin-bottom:18px}.gs-modern .gs-head{margin-bottom:17px}.gs-modern .gs-actions button{min-height:56px;font-size:17px}}
+@media(max-height:700px){.gs-modern .gs{max-height:calc(100dvh - 24px);padding-top:17px;padding-bottom:16px}.gs-modern .gs-head{margin-bottom:12px}.gs-modern .gs-art{width:min(58vw,220px);margin-bottom:14px}.gs-modern .gs-status{margin-bottom:16px}.gs-modern .gs-actions button{min-height:54px}}
 </style>
 
 <div id="app">
@@ -3390,19 +3416,25 @@ function gsInfo(it){var r=gseed(it),pk=function(a){return a[Math.floor(r()*a.len
   return {mod:pk(GMOD),modp:pc(3),pat:pk(GPAT),patp:pc(.5),bk:pk(GBK),bkp:pc(2),sup:gnum(left)+'/'+gnum(issued)+' выпущено'}}
 function openGiftSheet(uid){
   var it=find(S.inv,uid);if(!it)return;closeGiftSheet(true);
-  var app=document.getElementById('app')||document.body,inf=it.nb?anInfo(it):gsInfo(it),pin=(S.pins||[]).indexOf(uid)>-1,h=it.hue==null?40:it.hue,pp='';
-  for(var i=0;i<14;i++)pp+='<i style="left:'+((i%5)*24-2+(Math.floor(i/5)%2)*10)+'%;top:'+(Math.floor(i/5)*30+4)+'%;transform:rotate('+((i*47)%50-25)+'deg)">'+(it.nb?'<b class="sl-pt">+888</b>':it.em)+'</i>';
-  var el=document.createElement('div');el.className='gsv';el.setAttribute('data-a','gsx');
-  el.innerHTML='<div class="gs" data-a="gsin"><div class="gs-top" style="background:'+(it.nb?it.nb.grad:'linear-gradient(180deg,hsl('+h+',58%,46%),hsl('+h+',62%,34%))')+'"><div class="gs-pat">'+pp+'</div>'+
-   '<button class="gs-b l" data-a="gsx" aria-label="Закрыть">'+ic('x',20)+'</button><button class="gs-b r" data-a="gsmore" aria-label="Ещё">'+ic('dots',20)+'</button>'+
-   '<div class="gs-art'+(it.nb?' nbA':'')+'">'+it.em+'</div><div class="gs-t">'+it.name+(it.nb?'':' <small>#'+gnum(it.num)+'</small>')+'</div><div class="gs-s">'+(it.nb?it.nb.tn+' · '+it.nb.pat:inf.mod)+'</div>'+
-   '<div class="gs-acts"'+(wdIsNft(it)?' style="grid-template-columns:repeat(4,1fr)"':'')+'><button data-a="gsgive" data-id="'+uid+'">'+ic('gift',22)+'<span>передать</span></button><button data-a="gswear" data-id="'+uid+'">'+ic('crown',22,'currentColor')+'<span>'+(pin?'снять':'носить')+'</span></button><button data-a="gssell" data-id="'+uid+'">'+ic('tag',22)+'<span>продать</span></button>'+(wdIsNft(it)?'<button data-a="wdopen" data-id="'+uid+'">'+ic('out',22)+'<span>вывести</span></button>':'')+'</div></div>'+
-   '<div class="gs-tb">'+[['Владелец','<span class="gs-av">'+avaInner()+'</span><span class="gs-o">'+PNAME+' ★</span>'],[it.nb?'Редкость':'Модель',(it.rar!=null?it.model+'<em>'+fmt(it.rar,1)+'%</em>':inf.mod+'<em>'+inf.modp+'</em>')],['Узор',inf.pat+'<em>'+inf.patp+'</em>'],['Фон',inf.bk+'<em>'+inf.bkp+'</em>'],['Наличие',inf.sup],['Ценность','~'+fp(it.price)+' '+curIcon(S.currency,16)+'<em>подробнее</em>']].map(function(r){return '<div><b>'+r[0]+'</b><span>'+r[1]+'</span></div>'}).join('')+'</div>'+
-   '<button class="gs-vis" data-a="gswear" data-id="'+uid+'">'+(pin?'Подарок виден в профиле. Скрыть':'Подарок скрыт в профиле. Показать')+' ›</button>'+
-   '<button class="gs-ok" data-a="gsx">OK</button></div>';
+  var app=document.getElementById('app')||document.body;
+  var pin=(S.pins||[]).indexOf(uid)>-1;
+  var art=it.em||'🎁';
+  var bg=it.bg||hue(it.hue==null?40:it.hue);
+  var nft=wdIsNft(it),canSell=!(it.fr&&ECON.needDep&&!(S.pay&&S.pay.length))&&!it.bon;
+  var el=document.createElement('div');el.className='gsv gs-modern';el.setAttribute('data-a','gsx');
+  el.innerHTML='<div class="gs" data-a="gsin" role="dialog" aria-modal="true" aria-label="Подарок в инвентаре">'+
+    '<div class="gs-head"><h2>Подарок в инвентаре</h2><button class="gs-close" data-a="gsx" aria-label="Закрыть">'+ic('x',22)+'</button></div>'+
+    '<div class="gs-art" style="background:'+bg+'"><div class="gs-art-inner">'+art+'</div><span class="gs-shine"></span></div>'+
+    '<div class="gs-name">'+it.name+'</div>'+
+    '<div class="gs-price">'+fp(it.price)+' '+gs(25)+'</div>'+
+    '<div class="gs-status">В инвентаре</div>'+
+    '<div class="gs-actions">'+
+      '<button class="gs-sell" data-a="gssell" data-id="'+uid+'" '+(canSell?'':'disabled')+'>Продать '+fp(it.price)+' '+gs(18)+'</button>'+
+      (nft?'<button class="gs-withdraw" data-a="wdopen" data-id="'+uid+'">Вывести в Telegram</button>':'<button class="gs-withdraw" type="button" disabled>Вывод недоступен</button>')+
+    '</div></div>';
   app.appendChild(el);GS={el:el,uid:uid};
-  el.animate([{opacity:0},{opacity:1}],{duration:250,fill:'forwards'});
-  el.firstChild.animate([{transform:'translateY(100%)'},{transform:'translateY(0)'}],{duration:480,easing:'cubic-bezier(.2,.9,.25,1)',fill:'both'});
+  el.animate([{opacity:0},{opacity:1}],{duration:180,fill:'forwards'});
+  el.firstChild.animate([{transform:'translateY(12px) scale(.97)',opacity:.7},{transform:'translateY(0) scale(1)',opacity:1}],{duration:260,easing:'cubic-bezier(.2,.85,.25,1)',fill:'both'});
   vib(10);
 }
 function closeGiftSheet(now){
@@ -3991,9 +4023,9 @@ function ganRun(){
       if(remote){img.style.display='';return}
       var f=document.createElement('span');f.className='gemo gfl';f.textContent=img.getAttribute('data-e')||'🎁';img.replaceWith(f)
     }
-    if(!k||(!remote&&!(GAN_SET[k]||XS[k]))||GAN.inst.length>=36||!window.lottie){fl();return}
+    if(!k||(!remote&&!(GAN_SET[k]||XS[k]))||(!img.closest('.gs-art')&&GAN.inst.length>=36)||!window.lottie){fl();return}
     ganText(k).then(function(txt){
-      if(!img.isConnected||GAN.inst.length>=36){fl();return}
+      if(!img.isConnected||(!img.closest('.gs-art')&&GAN.inst.length>=36)){fl();return}
       var sp=document.createElement('span');sp.className='gan';img.parentNode.insertBefore(sp,img);
       var an=lottie.loadAnimation({container:sp,renderer:'svg',loop:true,autoplay:true,animationData:JSON.parse(txt),rendererSettings:{preserveAspectRatio:'xMidYMid meet'}});
       img.style.display='none';GAN.inst.push({el:sp,an:an});

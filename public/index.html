@@ -2200,18 +2200,18 @@ background-size:12% 62%,10% 48%,14% 70%,9% 55%;animation:cvspark 5.5s linear inf
 @media(min-width:1000px){.screen.tp{max-width:760px;margin:0 auto;width:100%}.tp-hero{margin:0;border-radius:26px;padding-left:36px;padding-right:36px}.tp-hero h2{font-size:56px}.tp-hero p{max-width:420px}.tp-pod{max-width:520px;margin-left:auto;margin-right:auto}.tp-base{max-width:560px;margin-left:auto;margin-right:auto}.tp-base .c em{font-size:72px}.tp-sf{right:60px}}
 .ph-name.phl{font-size:23px!important}
 
-/* Inventory gift modal — compact centered layout matching the supplied reference */
+/* Inventory gift modal — proportions matched to the first supplied reference */
 .gsv.gs-modern{position:fixed;inset:0;z-index:120;background:rgba(5,7,18,.76);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:22px;box-sizing:border-box}
-.gs-modern .gs{position:relative;width:min(100%,430px);max-height:calc(100dvh - 44px);overflow-y:auto;overscroll-behavior:contain;background:#191d31;border:1px solid rgba(139,153,220,.25);border-radius:28px;padding:24px 22px 22px;box-shadow:0 24px 80px rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:stretch;gap:0;scrollbar-width:none}
+.gs-modern .gs{position:relative;width:min(100%,390px);max-height:calc(100dvh - 44px);overflow-y:auto;overscroll-behavior:contain;background:#191d31;border:1px solid rgba(139,153,220,.25);border-radius:28px;padding:24px 22px 22px;box-shadow:0 24px 80px rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:stretch;gap:0;scrollbar-width:none}
 .gs-modern .gs::-webkit-scrollbar{display:none}
 .gs-modern .gs-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
 .gs-modern .gs-head h2{margin:0;color:#f6f7ff;font-size:clamp(21px,5vw,27px);line-height:1.15;font-weight:800;letter-spacing:-.5px}
 .gs-modern .gs-close{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#292e49;color:#cbd2ef}
-.gs-modern .gs-art{position:relative;width:min(100%,290px);aspect-ratio:1;height:auto;margin:0 auto 22px;border-radius:24px;overflow:hidden;display:grid;place-items:center;filter:none;box-shadow:0 14px 28px rgba(0,0,0,.22);isolation:isolate}
-.gs-modern .gs-art-inner{position:relative;z-index:1;width:84%;height:84%;display:grid;place-items:center}
+.gs-modern .gs-art{position:relative;width:min(100%,145px);aspect-ratio:1;height:auto;margin:0 auto 22px;border-radius:24px;overflow:hidden;display:grid;place-items:center;filter:none;box-shadow:0 14px 28px rgba(0,0,0,.22);isolation:isolate}
+.gs-modern .gs-art-inner{position:relative;z-index:1;width:84%;height:84%;display:grid;place-items:center;overflow:visible}
 .gs-modern .gs-art-inner>.gimg,.gs-modern .gs-art-inner>img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;display:block}
-.gs-modern .gs-art-inner>.gan{width:100%;height:100%;display:block}
-.gs-modern .gs-art-inner>.gan svg{width:100%!important;height:100%!important}
+.gs-modern .gs-art-inner>.gan{width:100%;height:100%;display:block;overflow:visible}
+.gs-modern .gs-art-inner>.gan svg{width:100%!important;height:100%!important;overflow:visible;transform:scale(2.35);transform-origin:center}
 .gs-modern .gs-shine{position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.13)}
 .gs-modern .gs-name{text-align:center;color:#f6f7ff;font-size:clamp(19px,4.7vw,23px);line-height:1.25;font-weight:800;margin:0 0 12px;overflow-wrap:anywhere}
 .gs-modern .gs-price{display:flex;justify-content:center;align-items:center;gap:8px;color:#fff;font-size:clamp(27px,7vw,34px);line-height:1.1;font-weight:850;font-variant-numeric:tabular-nums;margin:0 0 12px}
@@ -2223,8 +2223,8 @@ background-size:12% 62%,10% 48%,14% 70%,9% 55%;animation:cvspark 5.5s linear inf
 .gs-modern .gs-withdraw{background:#29314f;color:#f3f5ff;border:1px solid rgba(132,150,210,.25)}
 .gs-modern .gs-actions button:disabled{opacity:.42}
 .gs-modern .gs-actions .gimg,.gs-modern .gs-actions img{width:19px;height:19px}
-@media(max-width:380px){.gsv.gs-modern{padding:14px}.gs-modern .gs{padding:20px 16px 18px;border-radius:24px}.gs-modern .gs-art{width:min(100%,250px);margin-bottom:18px}.gs-modern .gs-head{margin-bottom:17px}.gs-modern .gs-actions button{min-height:56px;font-size:17px}}
-@media(max-height:700px){.gs-modern .gs{max-height:calc(100dvh - 24px);padding-top:17px;padding-bottom:16px}.gs-modern .gs-head{margin-bottom:12px}.gs-modern .gs-art{width:min(58vw,220px);margin-bottom:14px}.gs-modern .gs-status{margin-bottom:16px}.gs-modern .gs-actions button{min-height:54px}}
+@media(max-width:380px){.gsv.gs-modern{padding:14px}.gs-modern .gs{padding:20px 16px 18px;border-radius:24px}.gs-modern .gs-art{width:min(100%,145px);margin-bottom:18px}.gs-modern .gs-head{margin-bottom:17px}.gs-modern .gs-actions button{min-height:56px;font-size:17px}}
+@media(max-height:700px){.gs-modern .gs{max-height:calc(100dvh - 24px);padding-top:17px;padding-bottom:16px}.gs-modern .gs-head{margin-bottom:12px}.gs-modern .gs-art{width:min(100%,130px);margin-bottom:14px}.gs-modern .gs-status{margin-bottom:16px}.gs-modern .gs-actions button{min-height:54px}}
 </style>
 
 <div id="app">

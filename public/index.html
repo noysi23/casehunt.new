@@ -2278,7 +2278,7 @@ function gemi(){var c=S&&S.currency;return c==='stars'?starImg():c==='rub'?rubIm
 function gs(n){if(S&&S.currency==='stars')return starImg(n);if(S&&S.currency==='rub')return rubImg(n);return gemi().replace('class="gem"','class="gem" style="width:'+n+'px;height:'+n+'px"')}
 
 /* ---------- data ---------- */
-var XS={},XC=[],PIX='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+var XS={},XC=[],GAN_REMOTE={},PIX='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 function GI(k,e){if(!window.GIMG[k]&&XS[k])return '<img class="gimg" data-k="'+k+'" data-lz="1" src="'+PIX+'" data-e="'+e+'" alt="" draggable="false">';if(!window.GIMG[k])return '<span class="gemo gfl" data-k="'+k+'">'+e+'</span>';return '<img class="gimg" data-k="'+k+'" src="'+(window.GIMG[k]||'data:,')+'" data-e="'+e+'" alt="" draggable="false" onerror="this.replaceWith(document.createTextNode(this.dataset.e))">'}
 var EMF={'🎁':'stars-gift','🧸':'toy-bear','💎':'ion-gem','🌹':'stars-rose','🦄':'star-unicorn','🪖':'heroic-helmet','🧪':'magic-potion','🎩':'top-hat','🚀':'moon-rocket','🧁':'sweet-cake','🎂':'sweet-cake','💐':'silk-bouquet','🍾':'stars-champagne','🕶️':'durovs-glasses','🍀':'lucky-clover','🐸':'swamp-frog','🧱':'artisan-brick','🕯️':'eternal-candle','🧢':'durovs-cap','🍑':'precious-peach','💍':'gem-signet','🫀':'heart-locket','🏆':'stars-trophy','🪄':'spell-wand'};
 function EMG(e){return EMF[e]?GI(EMF[e],e):e}
@@ -2300,6 +2300,33 @@ var CATX=[],ALL;
 /* модели из коллекций, которых нет в основной выгрузке: цена оценочная (цена коллекции x коэффициент редкости) */
 ([["mirage-lamp-blue-mosque","Mirage Lamp","Blue Mosque",5.35,2,"🏜️"],["mirage-lamp-dancing-shadows","Mirage Lamp","Dancing Shadows",5.17,2.5,"🏜️"],["mirage-lamp-kul-sharif","Mirage Lamp","Kul Sharif",5.34,1.5,"🏜️"],["mirage-lamp-rock-shrine","Mirage Lamp","Rock Shrine",5.35,2,"🏜️"],["durovs-glasses-aliens","Durov's Glasses","Aliens",165.23,3,"🕶️"],["durovs-glasses-beer-goggles","Durov's Glasses","Beer Goggles",173.36,2,"🕶️"],["durovs-glasses-blast-visor","Durov's Glasses","Blast Visor",165.23,3,"🕶️"],["durovs-glasses-cat-core","Durov's Glasses","Cat Core",165.23,3,"🕶️"],["durovs-glasses-disguise","Durov's Glasses","Disguise",173.36,2,"🕶️"],["durovs-glasses-finish-line","Durov's Glasses","Finish Line",167.64,2.5,"🕶️"],["durovs-glasses-glam-hero","Durov's Glasses","Glam Hero",173.36,2,"🕶️"],["durovs-glasses-leopard-glam","Durov's Glasses","Leopard Glam",173.36,2,"🕶️"],["durovs-glasses-miami-sunset","Durov's Glasses","Miami Sunset",173.36,2,"🕶️"],["durovs-glasses-neo","Durov's Glasses","Neo",194.44,1,"🕶️"],["durovs-glasses-project-mayhem","Durov's Glasses","Project Mayhem",173.04,1.5,"🕶️"],["durovs-glasses-retro-disco","Durov's Glasses","Retro Disco",165.23,3,"🕶️"],["durovs-glasses-speedster","Durov's Glasses","Speedster",173.04,1.5,"🕶️"],["durovs-glasses-spy-flex","Durov's Glasses","Spy Flex",173.04,1.5,"🕶️"],["durovs-glasses-synthwave","Durov's Glasses","Synthwave",173.36,2,"🕶️"],["durovs-glasses-ton-vision","Durov's Glasses","TON Vision",173.04,1.5,"🕶️"],["durovs-glasses-thug-life","Durov's Glasses","Thug Life",250.61,0.5,"🕶️"],["durovs-glasses-vegas-trip","Durov's Glasses","Vegas Trip",173.04,1.5,"🕶️"],["durovs-glasses-wipers","Durov's Glasses","Wipers",194.44,1,"🕶️"],["myth-mask-alien-visitor","Myth Mask","Alien Visitor",19.14,0.5,"🎭"],["myth-mask-area-51","Myth Mask","Area 51",13.22,1.5,"🎭"],["myth-mask-predator","Myth Mask","Predator",29.65,0.2,"🎭"],["lucky-locket-ufo","Lucky Locket","UFO",16.91,3,"🍀"],["lucky-locket-alien","Lucky Locket","Alien",25.64,0.5,"🍀"],["resistance-dog-to-the-moon","Resistance Dog","To The Moon",648.73,1.5,"🐕"],["resistance-dog-crypto-spirit","Resistance Dog","Crypto Spirit",648.73,1.5,"🐕"],["fine-pen-gram-validator","Fine Pen","Gram Validator",10.13,1.5,"✒️"],["nail-bracelet-interstellar","Nail Bracelet","Interstellar",224.62,0.5,"📿"],["input-key-zombie","Input Key","Zombie",7.9,2,"⌨️"],["loot-bag-money-bag","Loot Bag","Money Bag",244.81,0.5,"💰"]]).forEach(function(e,i){CATX.push({id:'nm-'+e[0],slug:e[0],name:e[1]+' · '+e[2],col:e[1],model:e[2],em:GI(e[0],e[5]),price:e[3],rar:e[4],mid:null,hue:(i*53+211)%360,num:0,est:1})});
 ALL=CAT.concat(CATX);ALL.sort(function(a,b){return b.price-a.price});
+/* Myth Mask + Resistance Dog: lazy-load official model metadata and Lottie animations from GiftChanges CDN. */
+(function(){
+  var sources=[['Myth Mask','🎭'],['Resistance Dog','🐕']],seen={};
+  CATX.forEach(function(x){if(x.slug)seen[x.slug]=1});
+  Promise.all(sources.map(function(src){
+    var collection=src[0],emoji=src[1];
+    return fetch('https://cdn.changes.tg/gifts/models/'+encodeURIComponent(collection)+'/models.json',{mode:'cors',credentials:'omit',cache:'force-cache'})
+      .then(function(r){if(!r.ok)throw new Error(collection+' models HTTP '+r.status);return r.json()})
+      .then(function(models){
+        models.forEach(function(m,i){
+          var model=m.name||m.telegramName;if(!model)return;
+          var slug=gslug(collection)+'-'+gslug(model);
+          GAN_REMOTE[slug]={collection:collection,model:model};
+          XS[slug]=1;
+          if(seen[slug])return;
+          seen[slug]=1;
+          var base=NFT_DB.filter(function(d){return d[1]===collection})[0];
+          var price=base?Number(base[3])||1:1;
+          CATX.push({id:'nm-'+slug,slug:slug,name:collection+' · '+model,col:collection,model:model,em:GI(slug,emoji),price:price,rar:Number(m.rarityPermille)||null,mid:m.documentId||null,hue:(CATX.length*53+211)%360,num:0,est:1});
+        });
+      });
+  })).then(function(){
+    ALL=CAT.concat(CATX);ALL.sort(function(a,b){return b.price-a.price});
+    if(typeof CASES!=='undefined'&&typeof buildPool==='function')CASES.forEach(buildPool);
+    if(typeof render==='function')render();
+  }).catch(function(e){console.warn('[CaseHunt] Could not load Myth Mask / Resistance Dog models:',e)});
+})();
 function CI(i){return CAT[Math.max(0,Math.min(CAT.length-1,Math.floor(i*CAT.length/250)))]}
 var STK=['stars-heart','stars-bear','stars-gift','stars-rose','stars-cake','stars-bouquet','stars-rocket','stars-champagne','stars-trophy','stars-ring','stars-diamond'];
 var STARS=[['Сердце','💝',15],['Мишка','🧸',15],['Подарок','🎁',25],['Роза','🌹',25],['Торт','🎂',50],['Букет','💐',50],['Ракета','🚀',50],['Шампанское','🍾',50],['Кубок','🏆',100],['Кольцо','💍',100],['Алмаз','💎',100]];
@@ -3906,7 +3933,26 @@ var LZR=0;new MutationObserver(function(){if(!LZR)LZR=requestAnimationFrame(func
 GAN.xg={};GAN.xo=[];
 function ganX(k){var sn=XS[k];if(GAN.xg[sn]){return Promise.resolve(GAN.xg[sn])}
   return packGet('a',sn).then(function(j){var bin=atob(j.b),u=new Uint8Array(bin.length),i;for(i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);var t=new TextDecoder().decode(lzmaDec(u)).split('\n'),o={};j.i.forEach(function(s,n){o[s]=t[n]});GAN.xg[sn]=o;GAN.xo.push(sn);while(GAN.xo.length>5)delete GAN.xg[GAN.xo.shift()];return o})}
-function ganText(k){if(XS[k]&&!GAN_SET[k])return ganX(k).then(function(o){if(!o[k])throw 0;return o[k]});return new Promise(function(res,rej){var ix=GAN_SET[k];if(!ix)return rej();try{res(ganGroup(ix[0])[ix[1]])}catch(e){rej(e)}})}
+function ganText(k){
+  var remote=GAN_REMOTE[k];
+  if(remote){
+    var base='https://cdn.changes.tg/gifts/models/'+encodeURIComponent(remote.collection)+'/';
+    var jsonUrl=base+'lottie/'+encodeURIComponent(remote.model)+'.json';
+    return fetch(jsonUrl,{mode:'cors',credentials:'omit',cache:'force-cache'})
+      .then(function(r){if(!r.ok)throw new Error('Lottie HTTP '+r.status);return r.json()})
+      .then(function(j){return JSON.stringify(j)})
+      .catch(function(){
+        return fetch(base+encodeURIComponent(remote.model)+'.tgs',{mode:'cors',credentials:'omit',cache:'force-cache'})
+          .then(function(r){if(!r.ok)throw new Error('TGS HTTP '+r.status);return r.arrayBuffer()})
+          .then(function(buf){
+            if(typeof DecompressionStream==='undefined')throw new Error('gzip decompression unavailable');
+            return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+          });
+      });
+  }
+  if(XS[k]&&!GAN_SET[k])return ganX(k).then(function(o){if(!o[k])throw 0;return o[k]});
+  return new Promise(function(res,rej){var ix=GAN_SET[k];if(!ix)return rej();try{res(ganGroup(ix[0])[ix[1]])}catch(e){rej(e)}});
+}
 function ganRun(){
   GAN.raf=0;
   GAN.inst=GAN.inst.filter(function(a){if(a.el.isConnected)return true;try{a.an.destroy()}catch(e){}return false});

@@ -3991,7 +3991,7 @@ function ganRun(){
       if(remote){img.style.display='';return}
       var f=document.createElement('span');f.className='gemo gfl';f.textContent=img.getAttribute('data-e')||'🎁';img.replaceWith(f)
     }
-    if(!k||!(GAN_SET[k]||XS[k])||GAN.inst.length>=36||!window.lottie){fl();return}
+    if(!k||(!remote&&!(GAN_SET[k]||XS[k]))||GAN.inst.length>=36||!window.lottie){fl();return}
     ganText(k).then(function(txt){
       if(!img.isConnected||GAN.inst.length>=36){fl();return}
       var sp=document.createElement('span');sp.className='gan';img.parentNode.insertBefore(sp,img);

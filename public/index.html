@@ -3419,6 +3419,8 @@ function openGiftSheet(uid){
   var app=document.getElementById('app')||document.body;
   var pin=(S.pins||[]).indexOf(uid)>-1;
   var art=it.em||'🎁';
+  var assetKey=it.slug||(it.col&&it.model?gslug(it.col)+'-'+gslug(it.model):'');
+  if(assetKey&&(GAN_REMOTE[assetKey]||GAN_SET[assetKey]||XS[assetKey]||window.GIMG[assetKey]))art=GI(assetKey,'🎁');
   var bg=it.bg||hue(it.hue==null?40:it.hue);
   var nft=wdIsNft(it),canSell=!(it.fr&&ECON.needDep&&!(S.pay&&S.pay.length))&&!it.bon;
   var el=document.createElement('div');el.className='gsv gs-modern';el.setAttribute('data-a','gsx');

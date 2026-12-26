@@ -4553,8 +4553,7 @@ function gamesPage(){document.documentElement.style.setProperty('--drbg','url('+
    '<div class="hz-head"><div><h2>Игры</h2><span class="s">Выбирай режим и забирай подарки</span></div><span class="hz-on"><i></i>'+fmt(1180+Math.floor(Date.now()/60000)%90,0)+'</span></div>'+
    T('hz-hero','game','255,80,95','HOT',rt(95),'Апгрейд','Поставь свои подарки против более дорогого и забери его',art('g-up'),0,go())+
    T('hz-mine','mine','90,200,110','3D',rt(80),'Майнкрафт','Ломай блоки — внутри NFT',art('g-mn'),0,go())+
-   '<div class="hz-sec"><b>Ещё игры</b><span>всего 6 режимов</span></div>'+
-   T('hz-wide','mirage','80,190,255','NEW',rt(92),'Gift Mirage','Расти множитель и забирай до бомбы',art('g-mir'),0,go(1))+
+   '<div class="hz-sec"><b>Ещё игры</b><span>всего 5 режимов</span></div>'+
    T('hz-wide','contract','255,190,70','3D',rt(92),'Контракты','Объедини 3–10 подарков в один новый','<span class="hz-art"><span class="hz-ctart">📜🎁</span></span><i class="hz-sh"></i>',0,go(1))+
    '<div class="hz-grid">'+
    T('hz-sq','door','170,80,255','3D',rt(97),'Выбери кейс','Не попадись монстру',art('g-dr'),0,go(1))+
@@ -6377,7 +6376,7 @@ function topPage(){var m=U.tpm||'wag',D=tpList(m),L=D.L,me=D.me,k=D.k;
    meRow+rows+'<p class="note" style="margin:14px 0 4px">Демо-рейтинг: остальные игроки условные. Ваше место считается по вашему обороту и балансу.</p></div>'}
 
 function pageHTML(){
-  switch(U.tab){case 'user':return userPage();case 'fair':return fairPage();case 'prof':return profile();case 'game':return game();case 'case':return casePage();case 'games':return gamesPage();case 'top':return topPage();case 'mirage':return mirageHTML();case 'door':return drHTML();case 'mine':return mnHTML();case 'contract':return ctHTML();case 'wheel':return whHTML();case 'duel':return duHTML();default:return casesPage()}
+  switch(U.tab){case 'user':return userPage();case 'fair':return fairPage();case 'prof':return profile();case 'game':return game();case 'case':return casePage();case 'games':return gamesPage();case 'top':return topPage();case 'door':return drHTML();case 'mine':return mnHTML();case 'contract':return ctHTML();case 'wheel':return whHTML();case 'duel':return duHTML();default:return casesPage()}
 }
 function fitBal(){
   var hb=document.getElementById('hbal');if(!hb)return;var pill=hb.parentNode,ch=pill.querySelector('.chev'),tb=pill.parentNode.querySelector('.topb');
@@ -6393,7 +6392,7 @@ function fitBal(){
 function render(){if(U.tab==='market')U.tab='cases';
   if(U.tab!==LTAB||(U.tab==='case'&&LCID!==U.cid)){
     LTAB=U.tab;LCID=U.cid;closeDD();
-    var NM={user:'Профиль игрока',fair:'Честная игра',cases:'Кейсы',case:'кейс «'+((caseById(U.cid)||{}).name||'')+'»',games:'Игры',contract:'Контракты',wheel:'Колесо удачи',game:'Апгрейд',mirage:'Gift Mirage',door:'Выбери кейс',mine:'Майнкрафт',duel:'Дуэли',top:'Топ игроков',prof:'Профиль'};
+    var NM={user:'Профиль игрока',fair:'Честная игра',cases:'Кейсы',case:'кейс «'+((caseById(U.cid)||{}).name||'')+'»',games:'Игры',contract:'Контракты',wheel:'Колесо удачи',game:'Апгрейд',door:'Выбери кейс',mine:'Майнкрафт',duel:'Дуэли',top:'Топ игроков',prof:'Профиль'};
     LOG('nav','Переход: '+NM[U.tab]);
   }
   app.classList.toggle('prof',U.tab==='prof');app.classList.toggle('upg',U.tab==='game');app.classList.toggle('hz',U.tab==='games');
@@ -6403,10 +6402,9 @@ function render(){if(U.tab==='market')U.tab='cases';
   view.innerHTML=pageHTML();
   var canFree=(Date.now()-S.caseDaily>=0&&Date.now()-S.free>=864e5)||stkState().ready;
   navEl.innerHTML=[['cases','box','Кейсы'],['games','boost','Игры'],['top','trophy','Топ'],['prof','user','Профиль']].map(function(n){
-     var on=(n[0]==='cases'&&(U.tab==='cases'||U.tab==='case'||U.tab==='wheel'))||(n[0]==='games'&&(U.tab==='games'||U.tab==='game'||U.tab==='mirage'||U.tab==='door'||U.tab==='mine'||U.tab==='duel'||U.tab==='contract'))||n[0]===U.tab;
+     var on=(n[0]==='cases'&&(U.tab==='cases'||U.tab==='case'||U.tab==='wheel'))||(n[0]==='games'&&(U.tab==='games'||U.tab==='game'||U.tab==='door'||U.tab==='mine'||U.tab==='duel'||U.tab==='contract'))||n[0]===U.tab;
      return '<button class="nv'+(on?' on':'')+'" data-a="nav" data-v="'+n[0]+'">'+(n[0]==='prof'&&canFree?'<span class="tagf">FREE</span>':'')+ic(n[1],22)+'<span>'+n[2]+'</span></button>'}).join('');
   if(U.tab==='case')placeIdle();
-  if(U.tab==='mirage'){initMirage();mAct()}
   if(U.tab==='door')drInit();
   if(U.tab==='mine')mnInit();else mnKill();
   if(U.tab==='duel')duRender();

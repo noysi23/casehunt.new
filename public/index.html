@@ -2361,6 +2361,8 @@ ALL=CAT.concat(CATX);ALL.sort(function(a,b){return b.price-a.price});
     ALL=CAT.concat(CATX);ALL.sort(function(a,b){return b.price-a.price});
     if(typeof CASES!=='undefined'&&typeof buildPool==='function')CASES.forEach(buildPool);
     if(typeof render==='function')render();
+    /* If the inventory sheet was opened before remote metadata arrived, rebuild it now. */
+    if(typeof GS!=='undefined'&&GS&&GS.uid)openGiftSheet(GS.uid);
   }).catch(function(e){console.warn('[CaseHunt] Could not load Myth Mask / Resistance Dog models:',e)});
 })();
 function CI(i){return CAT[Math.max(0,Math.min(CAT.length-1,Math.floor(i*CAT.length/250)))]}
@@ -3420,7 +3422,8 @@ function openGiftSheet(uid){
   var pin=(S.pins||[]).indexOf(uid)>-1;
   var art=it.em||'🎁';
   var assetKey=it.slug||(it.col&&it.model?gslug(it.col)+'-'+gslug(it.model):'');
-  if(assetKey&&(GAN_REMOTE[assetKey]||GAN_SET[assetKey]||XS[assetKey]||window.GIMG[assetKey]))art=GI(assetKey,'🎁');
+  /* Rebuild from the canonical asset key instead of reusing stale saved HTML/emoji. */
+  if(assetKey)art=GI(assetKey,'🎁');
   var bg=it.bg||hue(it.hue==null?40:it.hue);
   var nft=wdIsNft(it),canSell=!(it.fr&&ECON.needDep&&!(S.pay&&S.pay.length))&&!it.bon;
   var el=document.createElement('div');el.className='gsv gs-modern';el.setAttribute('data-a','gsx');
@@ -3992,7 +3995,8 @@ function ganText(k){
   var remote=GAN_REMOTE[k];
   if(remote){
     var base='https://cdn.changes.tg/gifts/models/'+encodeURIComponent(remote.collection)+'/';
-    var jsonUrl=base+'lottie/'+encodeURIComponent(remote.model)+'.json';
+    var jsonUrl='https://api.changes.tg/model/'+encodeURIComponent(gslug(remote.collection))+'/'+encodeURIComponent(gslug(remote.model))+'.json';
+    var cdnJsonUrl=base+'lottie/'+encodeURIComponent(remote.model)+'.json';
     /* Prefer the exact Telegram document ID: model names can be duplicated or renamed. */
     var exact=remote.documentId?'https://api.changes.tg/document/'+encodeURIComponent(remote.documentId)+'.json':'';
     function fromApi(){
@@ -4003,8 +4007,9 @@ function ganText(k){
     }
     function fromCdn(){
       return fetch(jsonUrl,{mode:'cors',credentials:'omit',cache:'force-cache'})
-        .then(function(r){if(!r.ok)throw new Error('Lottie HTTP '+r.status);return r.json()})
-        .then(function(j){if(!j||typeof j!=='object'||!j.layers)throw new Error('Invalid CDN Lottie');return JSON.stringify(j)})
+        .then(function(r){if(!r.ok)throw new Error('Model Lottie HTTP '+r.status);return r.json()})
+        .then(function(j){if(!j||typeof j!=='object'||!j.layers)throw new Error('Invalid model Lottie');return JSON.stringify(j)})
+        .catch(function(){return fetch(cdnJsonUrl,{mode:'cors',credentials:'omit',cache:'force-cache'}).then(function(r){if(!r.ok)throw new Error('CDN Lottie HTTP '+r.status);return r.json()}).then(function(j){if(!j||typeof j!=='object'||!j.layers)throw new Error('Invalid CDN Lottie');return JSON.stringify(j)})})
         .catch(function(){
           return fetch(base+encodeURIComponent(remote.model)+'.tgs',{mode:'cors',credentials:'omit',cache:'force-cache'})
             .then(function(r){if(!r.ok)throw new Error('TGS HTTP '+r.status);return r.arrayBuffer()})
@@ -4022,9 +4027,10 @@ function ganText(k){
 function ganRun(){
   GAN.raf=0;
   GAN.inst=GAN.inst.filter(function(a){if(a.el.isConnected)return true;try{a.an.destroy()}catch(e){}return false});
-  if(GAN.no)return;
   var els=document.querySelectorAll('.gt .art .gimg:not([data-an]),.gs-art .gimg:not([data-an]),.ph-p .gimg:not([data-an]),.mk-art.big .mk-em .gimg:not([data-an]),.dt .de .gimg:not([data-an]),.slot.filled .em .gimg:not([data-an]),.resw .gimg:not([data-an]),.grl.done .grl-c:last-child .gimg:not([data-an]),.ct-rart .gimg:not([data-an]),.ct-sl .e .gimg:not([data-an])');
   Array.prototype.forEach.call(els,function(img){
+    /* Inventory gift preview must animate even when iOS Reduce Motion is enabled. */
+    if(GAN.no&&!img.closest('.gs-art'))return;
     img.setAttribute('data-an','1');var k=img.getAttribute('data-k'),remote=GAN_REMOTE[k];
     /* Always show the exact model artwork first; animation is an enhancement, not the only thumbnail. */
     if(remote){

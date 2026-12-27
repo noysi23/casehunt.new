@@ -2347,7 +2347,7 @@ ALL=CAT.concat(CATX);ALL.sort(function(a,b){return b.price-a.price});
         models.forEach(function(m,i){
           var model=m.name||m.telegramName;if(!model)return;
           var slug=gslug(collection)+'-'+gslug(model);
-          GAN_REMOTE[slug]={collection:collection,model:model};
+          GAN_REMOTE[slug]={collection:collection,model:model,documentId:m.documentId||((m.documentIds||[])[0]||null)};
           /* Remote CDN assets are not members of the legacy i-*.json sprite shards. */
           delete XS[slug];
           if(seen[slug])return;
@@ -3993,17 +3993,28 @@ function ganText(k){
   if(remote){
     var base='https://cdn.changes.tg/gifts/models/'+encodeURIComponent(remote.collection)+'/';
     var jsonUrl=base+'lottie/'+encodeURIComponent(remote.model)+'.json';
-    return fetch(jsonUrl,{mode:'cors',credentials:'omit',cache:'force-cache'})
-      .then(function(r){if(!r.ok)throw new Error('Lottie HTTP '+r.status);return r.json()})
-      .then(function(j){return JSON.stringify(j)})
-      .catch(function(){
-        return fetch(base+encodeURIComponent(remote.model)+'.tgs',{mode:'cors',credentials:'omit',cache:'force-cache'})
-          .then(function(r){if(!r.ok)throw new Error('TGS HTTP '+r.status);return r.arrayBuffer()})
-          .then(function(buf){
-            if(typeof DecompressionStream==='undefined')throw new Error('gzip decompression unavailable');
-            return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-          });
-      });
+    /* Prefer the exact Telegram document ID: model names can be duplicated or renamed. */
+    var exact=remote.documentId?'https://api.changes.tg/document/'+encodeURIComponent(remote.documentId)+'.json':'';
+    function fromApi(){
+      if(!exact)return Promise.reject(new Error('No document id'));
+      return fetch(exact,{mode:'cors',credentials:'omit',cache:'force-cache'})
+        .then(function(r){if(!r.ok)throw new Error('Document Lottie HTTP '+r.status);return r.json()})
+        .then(function(j){if(!j||typeof j!=='object'||!j.layers)throw new Error('Invalid document Lottie');return JSON.stringify(j)});
+    }
+    function fromCdn(){
+      return fetch(jsonUrl,{mode:'cors',credentials:'omit',cache:'force-cache'})
+        .then(function(r){if(!r.ok)throw new Error('Lottie HTTP '+r.status);return r.json()})
+        .then(function(j){if(!j||typeof j!=='object'||!j.layers)throw new Error('Invalid CDN Lottie');return JSON.stringify(j)})
+        .catch(function(){
+          return fetch(base+encodeURIComponent(remote.model)+'.tgs',{mode:'cors',credentials:'omit',cache:'force-cache'})
+            .then(function(r){if(!r.ok)throw new Error('TGS HTTP '+r.status);return r.arrayBuffer()})
+            .then(function(buf){
+              if(typeof DecompressionStream==='undefined')throw new Error('gzip decompression unavailable');
+              return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+            });
+        });
+    }
+    return fromApi().catch(fromCdn);
   }
   if(XS[k]&&!GAN_SET[k])return ganX(k).then(function(o){if(!o[k])throw 0;return o[k]});
   return new Promise(function(res,rej){var ix=GAN_SET[k];if(!ix)return rej();try{res(ganGroup(ix[0])[ix[1]])}catch(e){rej(e)}});

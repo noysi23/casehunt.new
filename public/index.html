@@ -6334,9 +6334,20 @@ var NFT_CATALOG=CAT;
 var FLOOR_URLS=['https://atlannn.github.io/telegram-gifts-floor-price/api/v1/latest.json','https://raw.githubusercontent.com/Atlannn/telegram-gifts-floor-price/main/data/latest.json'];
 function applyFloors(j){
   var fl=j&&j.floors;if(!fl||typeof fl!=='object')return 0;
-  var n=0;CAT.forEach(function(c){var v=Number(fl[c.slug]);if(v>0&&isFinite(v)){c.price=v;n++}});
+  var n=0;CAT.forEach(function(c){
+    var row=fl[c.slug];
+    /* API v1 returns an object: prefer a fixed-price listing; if none exists, use the lowest auction floor. */
+    var fixed=row&&typeof row==='object'?Number(row.floor_fixed_gram):0;
+    var auction=row&&typeof row==='object'?Number(row.floor_gram):Number(row);
+    var v=fixed>0?fixed:auction;
+    if(v>0&&isFinite(v)){c.price=v;n++}
+  });
   if(!n)return 0;
+  /* Keep the Stars equivalent aligned with the TON/USD rate shipped by the same daily market snapshot. */
+  var usd=Number(j.rate&&j.rate.usd);
+  if(usd>0.1&&usd<10){R.usd=usd;if(Number(R.starUsd)>0)R.stars=Math.round(usd/R.starUsd*10)/10;}
   CAT.sort(function(a,b){return b.price-a.price});ALL.sort(function(a,b){return b.price-a.price});
+  MARKET_META.count=n;MARKET_META.total=CAT.length;
   MARKET_META.updated=String(j.date||'').split('-').reverse().join('.')||MARKET_META.updated;MARKET_META.live=true;MARKET_META.error=null;
   if(typeof buildPool==='function')CASES.forEach(buildPool);
   try{localStorage.setItem('casehunt-floors-v2',JSON.stringify(j))}catch(e){}

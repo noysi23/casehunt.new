@@ -3489,7 +3489,7 @@ function profile(){
   }else if(sec==='bonus'){
     body=bonusBody();
   }else if(sec==='gifts'){
-    body=boardCard()+'<div class="pcard"><div class="seg y" style="grid-template-columns:1fr 1fr 1fr"><button data-a="ptab" data-v="inv" class="'+(U.ptab==='inv'?'on':'')+'">Инвентарь</button><button data-a="ptab" data-v="wd" class="'+(U.ptab==='wd'?'on':'')+'">Выводы'+((S.wd||[]).filter(function(w){return ['done','fail','cancel'].indexOf(wdStage(w))<0}).length?' •':'')+'</button><button data-a="ptab" data-v="his" class="'+(U.ptab==='his'?'on':'')+'">История</button></div><div style="margin-top:10px">'+(U.ptab==='inv'?profInv():U.ptab==='wd'?wdTab():profHist())+'</div></div>';
+    body='<div class="pcard"><div class="seg y" style="grid-template-columns:1fr 1fr 1fr"><button data-a="ptab" data-v="inv" class="'+(U.ptab==='inv'?'on':'')+'">Инвентарь</button><button data-a="ptab" data-v="wd" class="'+(U.ptab==='wd'?'on':'')+'">Выводы'+((S.wd||[]).filter(function(w){return ['done','fail','cancel'].indexOf(wdStage(w))<0}).length?' •':'')+'</button><button data-a="ptab" data-v="his" class="'+(U.ptab==='his'?'on':'')+'">История</button></div><div style="margin-top:10px">'+(U.ptab==='inv'?profInv():U.ptab==='wd'?wdTab():profHist())+'</div></div>';
   }else{
     body='<div class="pcard"><div class="ph">'+ic('users',22)+'<div>Реферальная программа<small>10% от депозитов рефералов</small></div></div><div class="two" style="margin-top:10px"><div class="mini"><b>0</b><small>Рефералов</small></div><div class="mini"><b>0.00 '+gs(16)+'</b><small>Заработано</small></div></div>'+
      '<div class="refl"><span>https://example.com/casehunt?start=ref_demo</span><button data-a="rlink" aria-label="Открыть">'+ic('out',16)+'</button><button data-a="rcopy" aria-label="Копировать">'+ic('copy',16)+'</button></div></div>';
@@ -3669,7 +3669,7 @@ function anSealed(v){return {id:'sealed',name:'Запечатанный номе
 AN_T.forEach(function(t){t.ex=anFmt(anDigits(t.id).d)});
 var ANC={id:'anon',name:'Анонимные номера',price:AN_CP,sec:'anon',anon:true,img:'AN',art:[],ev:AN_CP*AN_RTP,back:Math.round(AN_RTP*100)};
 ANC.items=[0,1,2,3].map(function(v){var s=anSealed(v);s.p=.25;return s});
-CASES.push(ANC);
+/* Anonymous-number case removed from the public catalog. */
 function anTiers(){return AN_T.slice().reverse().map(function(t){return {em:anArt(t.ex,t.id),name:t.n,price:AN_CP*t.m,p:t.p,m:t.m,t:t.id}})}
 function anPct(x){return fmt(x,x<1?2:1)+'%'}
 function anInfo(it){var n=it.nb;return {mod:n.tn,modp:anPct(n.tp*100),pat:n.pat,patp:anPct(n.pp*100),bk:n.bn,bkp:anPct(n.bp*100),sup:'1 из '+AN_ALL}}
@@ -3885,7 +3885,6 @@ function userPage(){
    '<div class="pu-st"><div><b>'+fmt(p.opened,0)+'</b><small>Кейсов</small></div><div><b>'+p.ups+'</b><small>Апгрейдов</small></div><div><b>'+(p.ups?p.wr+'%':'—')+'</b><small>Побед</small></div></div>'+
    '<div class="pcard"><div class="ph">'+ic('crown',22,'currentColor')+'<div>Лучший выигрыш</div></div>'+
    (best?'<div class="best" style="background:'+hue(best.hue==null?40:best.hue)+'">'+best.em+'<small style="color:rgba(255,255,255,.7)">'+best.name+' · '+fp(best.price)+' '+currencyName()+'</small></div>':'<div class="best"><span style="filter:grayscale(1) brightness(.2)">'+EMG('🎁')+'</span><small>Пока нет</small></div>')+'</div>'+
-   boardCard({all:p.nums,ro:true})+
    '<div class="pcard"><h3 class="pf-h">Коллекция <small>'+p.own.length+' / 24</small></h3><div class="pu-bar"><i style="width:'+Math.round(p.own.length/24*100)+'%"></i></div><div class="pu-coll">'+coll+'</div></div>'+
    '<div class="pcard"><h3 class="pf-h">Последние выигрыши</h3>'+rec+'</div>'+
    (p.me?'':'<p class="note" style="margin:12px 0 0">Это сгенерированный профиль для демонстрации, не настоящий игрок.</p>')+'</div>';
@@ -4220,7 +4219,7 @@ function listHTML(){
   else{
     if(f==='all'&&!q)h+=whCardHTML();
     if(f==='all')h+=sectionHTML('Бесплатные',pick('free').filter(function(c){return c.id==='daily'}));
-    if(f==='all')h+=sectionHTML('Анонимные номера',pick('anon'));
+    /* Anonymous-number case removed. */
     if(f==='all'||f==='themed')h+=sectionHTML('Тематические',pick('themed'));
     if(f==='all'||f==='change')h+=sectionHTML('На сдачу',pick('change'));
     if(f==='all'||f==='resist')h+=sectionHTML('Сопротивление',pick('resist'));
